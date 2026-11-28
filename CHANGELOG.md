@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Ported the do-harness release management model: `scripts/release-manager.sh` derives the next version from conventional commits (with a rename hold for shipped surfaces and a publication gate), `auto-release.yml` opens, refreshes, retires, and ships version bump pull requests after a green main CI gate, and `scripts/approve-release-runs.sh` approves the held bot runs on `release/*` branches. `docs/releasing.md` documents the automatic flow, the bump policy, recovery, and the manual path.
 - Added a package-local README to every publishable crate, declared and included it in Cargo manifests, and extended release-preflight to reject missing or unarchived READMEs. Published versions remain immutable; these packaging changes apply to future releases.
 
 - Added a post-publication crates.io install smoke that installs the exact release version into an isolated Cargo home, checks `--version` and `doctor`, and exercises the installed binary with the existing zero-leak sanitize/restore smoke. Manual registry skips are visible in the workflow summary without disabling binary releases.

@@ -47,17 +47,115 @@ Release candidate binaries are tested before publishing assets (`scripts/smoke-t
 7. After the registry publish job succeeds, a separate job installs the exact release version from crates.io in a temporary `CARGO_HOME`, checks `--version` and `doctor`, then runs the existing synthetic zero-leak sanitize/restore smoke against that installed executable. This verifies the published package rather than only the workspace binary.
 8. If a manual dispatch explicitly disables crate publication, the workflow summary records the skip and the registry-install smoke is skipped; GitHub binary releases remain enabled.
 
+## Cutting a release
+
+The ordinary path is automatic. A push to `main` first runs the `CI` workflow;
+only the successful run for the exact current `main` commit can start
+`auto-release.yml`. After at least three release-worthy commits since the last
+published release, it derives the next version from the conventional commits
+and opens — or refreshes — a `chore(release): vX.Y.Z` pull request that applies
+it. A maintainer may dispatch the workflow with `force=true` to release a
+smaller batch, but the exact main commit must still have a successful CI run.
+
+`scripts/release-manager.sh` is the single source of truth for the derivation
+and the bump. `status` reports it, `next` emits it as JSON, `eligible` applies
+the batch threshold, and `prepare <version>` applies the bump to the managed
+manifest surface: `[workspace.package].version` in `Cargo.toml` (every member
+crate inherits it through `version.workspace = true`) and `Cargo.lock`. The
+derivation is pinned by `--self-test`, a hermetic control suite that runs in a
+throwaway repository with no network and no real cargo; `--e2e` is the opt-in
+integration half, running the real `prepare` in a scratch `git worktree` and
+asserting the bumped tree still resolves under `cargo metadata --locked`.
+
+The bump pull request is opened by `github-actions[bot]`, so GitHub queues its
+`pull_request` workflows as `action_required` until a maintainer approves them:
+the pull request then shows `BLOCKED` with no failing check. Approve them with
+`bash scripts/approve-release-runs.sh --branch release/vX.Y.Z` (`--dry-run`
+prints the plan). It approves only held runs on the current head of a
+`release/*` branch, only for the release-gate workflows (`CI`, `Commitlint`,
+`Release Drafter`, `Secret scan`), and only when the triggering actor is
+`github-actions[bot]`; any other held run is the human review that gate exists
+for, and is reported rather than approved.
+
+Refreshing means the branch *and the body* are brought up to date (the body
+carries the derived version, the bump class, the basis tag, and the commit
+count, so it must not age), and any open automation-owned
+`release/v<major>.<minor>.<patch>` pull request that no longer matches the
+current derivation is closed with a comment naming the surviving proposal. The
+sweep matches that full shape only, so a differently-shaped human branch
+(`release/v2-docs`) is never touched. Merging the bump pull request puts the
+version on `main`; the next green CI run lets `ship` tag `vX.Y.Z` and dispatch
+the release pipeline. The version is derived, not hand-picked: to override it,
+edit the version in the open pull request and merge before new commits land on
+`main` re-derive and force-push the branch.
+
+### Bump policy
+
+The highest applicable bump for the commit range since the last release tag
+determines the version. The batch threshold (three release-worthy commits)
+controls when a proposal is opened.
+
+| Commits since the last tag | Bump |
+|---|---|
+| any range while the version is `0.0.x` (a breaking change included) | patch |
+| `!` subject or a `BREAKING CHANGE:`/`BREAKING-CHANGE:` footer | major at >= 1.0, minor at 0.x |
+| `feat` | minor (except the `0.0.x` rule above) |
+| `fix`, `perf` | patch |
+| a subject that is not a conventional commit | patch |
+| docs, chore, test, refactor, ci, build, style, revert | nothing on its own |
+| a merge commit | nothing — the log is read with `--no-merges`, so a merge subject is never classified |
+| a rename of a shipped surface (a published crate manifest, `crates/plugin-api/src`, `crates/do-context-shield-cli/src`, the sensor config `do-harness.toml`, or the published example config) with no `Rename-Confirmed:` trailer and no breaking marker in the range | `held-rename`: auto-release proposes nothing until a human confirms; once confirmed it is breaking → major at >= 1.0, minor at 0.x |
+| the same rename confirmed by a `Rename-Confirmed:` trailer or a `!`/`BREAKING CHANGE:` marker | breaking → major at >= 1.0, minor at 0.x |
+| an internal rename (tests, docs, plans, examples, scripts, adapters, quality, fuzz, benchmarks) | nothing on its own |
+
+Under [SemVer 2.0.0 §4](https://semver.org/spec/v2.0.0.html), version zero is
+initial development. This project uses `0.(y+1).0` for features and breaking
+changes. The proposal flags breaking changes declared in the commit range;
+document the migration steps in the **Breaking changes** section of the release
+notes. The declaration of a stable public API at `1.0.0` remains a deliberate
+decision.
+
+A tag is not a finished release: `ship` creates the tag, and the crates.io
+packages and the GitHub Release follow in `release.yml`. The derivation is
+told which tags have a *published* release (`--published`), and a basis tag
+missing from that list derives `bump=pending-release` — the missing step is
+finishing that release, so no new version is proposed on top of it.
+
+### Recovery
+
+A tag run executes the workflow file from the tagged commit; a tagged dispatch
+executes the file from the dispatched ref. A `release.yml` fix can therefore be
+applied to an already-pushed tag without moving it: `gh workflow run
+release.yml --ref main -f tag_name=<tag>` runs the fixed file on `main` against
+the tagged commit, and the publish steps are idempotent (crates.io skips a
+version it already holds, and an existing Release has its assets replaced).
+`ship` also detects a tag without a GitHub Release and dispatches that
+recovery itself. Re-cut the tag (delete it, re-create it on the fixed commit,
+push it) only when the version itself must be replaced: a version that has
+already shipped cannot be replaced, only followed by a new one.
+
+### Releasing by hand
+
+A release that no commit implies is applied by hand: run
+`bash scripts/release-manager.sh next` to confirm the derivation, then
+`bash scripts/release-manager.sh prepare <version>`, commit
+`chore(release): v<version>` on a branch, and open a pull request to `main`.
+Merging it lets the automatic `ship` path tag and release it — never push a
+`v*.*.*` tag directly.
+
 ## Triggering a Release
 
 Releases are boundary-gated and maintainer-reviewed:
 
-1. Merge approved PRs into `main`. Release Drafter automatically updates draft release notes.
-2. Push a version tag matching the workspace package version:
-   ```bash
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
-3. The `.github/workflows/release.yml` workflow executes:
+1. Merge approved PRs into `main`. `CI` gates every merge; Release Drafter
+   automatically updates draft release notes.
+2. After the batch threshold is reached, `auto-release.yml` opens the version
+   bump pull request (see "Cutting a release" above). A maintainer approves its
+   held runs and merges it.
+3. The merge puts the version on `main`; after the next green CI run,
+   `auto-release.yml` (`ship`) tags `vX.Y.Z` — the tag must equal the workspace
+   `[workspace.package].version`, and the release preflight fails otherwise.
+4. The `.github/workflows/release.yml` workflow executes:
    - Runs `check-release-preflight.sh v0.1.0`.
    - Compiles release binaries across supported platforms.
    - Executes `smoke-test-release.sh` against compiled binaries.
