@@ -61,7 +61,10 @@ smaller batch, but the exact main commit must still have a successful CI run.
 and the bump. `status` reports it, `next` emits it as JSON, `eligible` applies
 the batch threshold, and `prepare <version>` applies the bump to the managed
 manifest surface: `[workspace.package].version` in `Cargo.toml` (every member
-crate inherits it through `version.workspace = true`) and `Cargo.lock`. The
+crate inherits it through `version.workspace = true`), the intra-workspace
+path-dep requirement pins in `[workspace.dependencies]` (cargo reads them as
+`^<version>` ranges, so a minor or major bump that skipped them would leave
+the tree unresolvable), and `Cargo.lock`. The
 derivation is pinned by `--self-test`, a hermetic control suite that runs in a
 throwaway repository with no network and no real cargo; `--e2e` is the opt-in
 integration half, running the real `prepare` in a scratch `git worktree` and

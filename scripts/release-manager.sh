@@ -23,8 +23,10 @@
 #   prepare <version> [--no-lock]
 #       Apply <version> to every managed manifest: `[workspace.package].version`
 #       in Cargo.toml (every member crate inherits it through
-#       `version.workspace = true`) and Cargo.lock, where workspace members are
-#       pins and the release pipeline publishes with `--locked`.
+#       `version.workspace = true`), the intra-workspace path-dep requirement
+#       pins in `[workspace.dependencies]` (see prepare_pins), and Cargo.lock,
+#       where workspace members are pins and the release pipeline publishes
+#       with `--locked`.
 #
 #   --self-test
 #       Hermetic controls in a throwaway repository: every commit class maps to
@@ -566,6 +568,31 @@ prepare_cargo() {
         "$ROOT/Cargo.toml"
 }
 
+prepare_pins() {
+    # Every intra-workspace requirement names the workspace version literally
+    # (`do-context-shield-core = { path = "crates/privacy-core", version =
+    # "0.1.0" }` in the root `[workspace.dependencies]` table, which members
+    # consume through `*.workspace = true`), and cargo reads that as `^0.1.0` —
+    # a range that excludes the next minor. Cargo has no "inherit the workspace
+    # version" form for a path dependency, so a minor or major bump that stopped
+    # at `[workspace.package].version` leaves the tree unresolvable:
+    # `cargo metadata --locked` fails with "failed to select a version for the
+    # requirement". Patch bumps do not need it (`^0.1.0` contains 0.1.1), which
+    # is why the omission survived the first live run.
+    #
+    # Only keys shaped `do-context-shield-*` carrying an inline `version =` are
+    # touched: a third-party requirement (`serde = { version = "1" }`) keeps its
+    # version line. Member manifests are scanned with the same pattern so a pin
+    # that ever moves there is covered too; none exists today.
+    local version="$1" file
+    for file in "$ROOT/Cargo.toml" "$ROOT"/crates/*/Cargo.toml; do
+        [ -f "$file" ] || continue
+        substitute \
+            "s/^\(do-context-shield-[a-z0-9-]* *= *{[^}]*version *= *\)\"[^\"]*\"/\1\"$version\"/" \
+            "$file"
+    done
+}
+
 prepare_lock() {
     # Workspace members are pins in Cargo.lock, and the release pipeline
     # publishes with --locked, so a bump that leaves the lock stale fails the
@@ -591,6 +618,7 @@ cmd_prepare() {
         [ "$version" = "$current" ] || version_lt "$current" "$version" ||
             die "'$version' does not supersede the current $current"
         prepare_cargo "$version"
+        prepare_pins "$version"
         printf 'applied %s (was %s)\n' "$version" "$current"
     fi
     if [ "$DO_LOCK" = true ]; then
@@ -739,7 +767,7 @@ self_test() {
     expect_eligible true 1 minor true 'force bypasses the batch threshold'
     expect_eligible false 4 none false 'a non-release bump stays ineligible'
 
-    mkdir -p "$repo/crates/do-context-shield-cli"
+    mkdir -p "$repo/crates/do-context-shield-cli" "$repo/crates/plugin-api"
     cat >"$repo/Cargo.toml" <<'EOF'
 [workspace]
 members = ["crates/*"]
@@ -747,7 +775,19 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.3.0"
 edition = "2024"
+
+[workspace.dependencies]
+do-context-shield-plugin-api = { path = "crates/plugin-api", version = "0.3.0" }
+serde = { version = "1" }
 EOF
+    # The fixture mirrors the two shapes that matter: an intra-workspace
+    # path-dep requirement pin in `[workspace.dependencies]` (rewritten by
+    # `prepare_pins`, because cargo reads it as `^0.3.0` and a minor bump
+    # would leave the tree unresolvable) and a third-party requirement whose
+    # version line must stay untouched. Without the pin the rewrite would be
+    # untested; without the third-party line a pattern that rewrote every
+    # `version =` would pass.
+    #
     # A member manifest in the shape this repository really uses: the version
     # is inherited (`version.workspace = true`), so `prepare` must leave the
     # member manifest alone and the release preflight still sees the new
@@ -994,6 +1034,11 @@ EOF
     modes_before="$(manifest_modes "$repo")"
     cmd_prepare 3.0.1 >/dev/null
     wrote "$repo/Cargo.toml" 'version = "3.0.1"'
+    # The intra-workspace pin is rewritten; the third-party requirement on the
+    # next line is not.
+    wrote "$repo/Cargo.toml" \
+        'do-context-shield-plugin-api = { path = "crates/plugin-api", version = "3.0.1" }'
+    wrote "$repo/Cargo.toml" 'serde = { version = "1" }'
     # The member manifest inherits the workspace version, so it must be
     # untouched by the bump.
     if [ -z "$(git -C "$repo" status --porcelain -- crates)" ]; then
