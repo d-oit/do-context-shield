@@ -267,6 +267,16 @@ fn doctor_report(resolved: &config::Resolved) -> DoctorReport {
             max_tokens: None,
             intra_threads: None,
         },
+        "entropy" => DoctorReport {
+            detector,
+            available: true,
+            reason_code: "ready",
+            guidance: "built-in entropy detector; high-entropy credential shapes outside the known pattern set"
+                .to_owned(),
+            layout: None,
+            max_tokens: None,
+            intra_threads: None,
+        },
         "process" => {
             let configured = resolved
                 .detector_process
@@ -331,7 +341,7 @@ fn doctor_report(resolved: &config::Resolved) -> DoctorReport {
             detector: other.to_owned(),
             available: false,
             reason_code: "unknown_detector",
-            guidance: "expected `regex`, `gliner2`, `hybrid`, or `process`".to_owned(),
+            guidance: "expected `regex`, `entropy`, `gliner2`, `hybrid`, or `process`".to_owned(),
             layout: None,
             max_tokens: None,
             intra_threads: None,

@@ -52,7 +52,7 @@ Every variable is optional; an unset or empty variable keeps the file value. Val
 
 | Key | Values | Default | Notes |
 | --- | --- | --- | --- |
-| `detector` | `regex`, `gliner2`, `hybrid`, `process` | `regex` | |
+| `detector` | `regex`, `entropy`, `gliner2`, `hybrid`, `process` | `regex` | |
 | `policy` | `default`, `matrix`, `process` | `default` | `matrix` reads `[policy_matrix]` |
 | `transformer` | `pseudonymize`, `generalize`, `mask`, `process` | `pseudonymize` | `generalize`/`mask` are non-reversible: no vault writes, no restorable output |
 | `judge` | `heuristics`, `process` | unset | judging is optional and off by default |

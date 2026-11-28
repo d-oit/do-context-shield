@@ -348,10 +348,10 @@ fn parse_jurisdiction(value: &str) -> Result<String, String> {
 /// Detector plugin selection shared by sanitize, inspect, and mcp-stdio.
 #[derive(Args, Default, Clone)]
 pub(crate) struct DetectorSelection {
-    /// Detector plugin (default `regex`): `regex` (built-in), `gliner2` (local ONNX NER),
-    /// `hybrid` (regex plus the local ONNX NER model), or `process` (local executable over
-    /// newline-delimited JSON).
-    #[arg(long, value_parser = ["regex", "gliner2", "hybrid", "process"])]
+    /// Detector plugin (default `regex`): `regex` (built-in), `entropy` (built-in high-entropy credential
+    /// shapes), `gliner2` (local ONNX NER), `hybrid` (regex plus the local ONNX NER model), or `process`
+    /// (local executable over newline-delimited JSON).
+    #[arg(long, value_parser = ["regex", "entropy", "gliner2", "hybrid", "process"])]
     pub(crate) detector: Option<String>,
     /// Local directory holding the `GLiNER2` ONNX export; used with `--detector gliner2` and
     /// `--detector hybrid`.
