@@ -62,3 +62,80 @@ fn detects_azure_storage_connection_string_including_padding() {
     );
     assert!(is_secret_kind(&entity.kind));
 }
+
+#[test]
+fn detects_supabase_secret_key() {
+    let key = format!("sb_secret_{}", "0123456789abcdefABCDEFghij".repeat(2));
+    let entity = detect_one(&format!("SUPABASE_SECRET_KEY={key}"));
+    assert_eq!(entity.kind, "supabase_key");
+    assert!(
+        entity.value == key,
+        "detector should capture the full Supabase secret-key span"
+    );
+    assert!(is_secret_kind(&entity.kind));
+}
+
+#[test]
+fn supabase_publishable_key_is_not_flagged() {
+    let key = format!("sb_publishable_{}", "0123456789abcdefABCDEFghij".repeat(2));
+    let entities = match RegexDetector.detect(&format!("NEXT_PUBLIC_KEY={key}")) {
+        Ok(value) => value,
+        Err(error) => panic!("unexpected error: {error}"),
+    };
+    assert!(
+        entities.iter().all(|entity| entity.kind != "supabase_key"),
+        "publishable keys are public identifiers, not secrets: {entities:?}"
+    );
+}
+
+#[test]
+fn detects_linear_api_key() {
+    let key = format!("lin_api_{}", "0123456789abcdefABCDEFghijKLMN".repeat(2));
+    let entity = detect_one(&format!("linear key: {key}"));
+    assert_eq!(entity.kind, "linear_token");
+    assert!(
+        entity.value == key,
+        "detector should capture the full Linear key span"
+    );
+    assert!(is_secret_kind(&entity.kind));
+}
+
+#[test]
+fn linear_key_too_short_is_not_flagged() {
+    let key = format!("lin_api_{}", "0123456789abcdefABCDEFghij");
+    let entities = match RegexDetector.detect(&key) {
+        Ok(value) => value,
+        Err(error) => panic!("unexpected error: {error}"),
+    };
+    assert!(
+        entities.iter().all(|entity| entity.kind != "linear_token"),
+        "a below-floor Linear-shaped run must not be reported: {entities:?}"
+    );
+}
+
+#[test]
+fn detects_tailscale_key() {
+    let key = format!(
+        "tskey-auth-k1234567890abcdef-{}",
+        "0123456789abcdef".repeat(3)
+    );
+    let entity = detect_one(&format!("authkey {key} done"));
+    assert_eq!(entity.kind, "tailscale_key");
+    assert!(
+        entity.value == key,
+        "detector should capture the full Tailscale key span"
+    );
+    assert!(is_secret_kind(&entity.kind));
+}
+
+#[test]
+fn detects_clickhouse_connection_string() {
+    let uri = "clickhouse://default:secretword@db.example.com:9000/mydb";
+    let entity = detect_one(&format!("url is {uri} here"));
+    assert_eq!(entity.kind, "db_credential");
+    assert!(
+        entity.value == uri,
+        "detector should capture the full ClickHouse connection-string span"
+    );
+    assert!(is_secret_kind(&entity.kind));
+}

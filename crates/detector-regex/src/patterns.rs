@@ -26,10 +26,10 @@ pub(crate) const IPV6: &str = concat!(
 /// keeps the first entity pushed, so `db_credential` precedes `email`, and
 /// `ssn`, `credit_card`, and `us_bank_routing` precede the looser `phone` shape
 /// that also matches their text.
-pub(crate) const SPECS: [(&str, &str, f32); 27] = [
+pub(crate) const SPECS: [(&str, &str, f32); 30] = [
     (
         "db_credential",
-        r#"(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp|amqps|mssql|snowflake):\/\/[^\s/@:]*:[^\s/@]+@[^\s"'`<>,;)]*[A-Za-z0-9/]"#,
+        r#"(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp|amqps|mssql|snowflake|clickhouse):\/\/[^\s/@:]*:[^\s/@]+@[^\s"'`<>,;)]*[A-Za-z0-9/]"#,
         0.99,
     ),
     (
@@ -105,6 +105,13 @@ pub(crate) const SPECS: [(&str, &str, f32); 27] = [
     (
         "gitlab_token",
         r"\bglpat-(?:[0-9a-zA-Z_\-]{20,}(?:\.[0-9a-zA-Z]{2,})*|[0-9a-zA-Z]{19}-)",
+        0.99,
+    ),
+    ("supabase_key", r"\bsb_secret_[A-Za-z0-9_-]{20,}\b", 0.99),
+    ("linear_token", r"\blin_api_[A-Za-z0-9]{32,}\b", 0.99),
+    (
+        "tailscale_key",
+        r"\btskey-[a-z]+-[A-Za-z0-9_-]{30,}\b",
         0.99,
     ),
     (
