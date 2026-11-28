@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Fixed the release bump to rewrite the intra-workspace path-dep pins in `[workspace.dependencies]` alongside `[workspace.package].version`; a minor or major bump previously left the workspace unresolvable under `cargo metadata --locked` (first live `auto-release` run, patched the same day).
 - Ported the do-harness release management model: `scripts/release-manager.sh` derives the next version from conventional commits (with a rename hold for shipped surfaces and a publication gate), `auto-release.yml` opens, refreshes, retires, and ships version bump pull requests after a green main CI gate, and `scripts/approve-release-runs.sh` approves the held bot runs on `release/*` branches. `docs/releasing.md` documents the automatic flow, the bump policy, recovery, and the manual path.
 - Added a package-local README to every publishable crate, declared and included it in Cargo manifests, and extended release-preflight to reject missing or unarchived READMEs. Published versions remain immutable; these packaging changes apply to future releases.
 
