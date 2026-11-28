@@ -24,6 +24,7 @@ ORDER=(
     do-context-shield-plugin-api
     # Tier 1 — depend only on plugin-api
     do-context-shield-audit-file
+    do-context-shield-detector-entropy
     do-context-shield-detector-gliner2
     do-context-shield-detector-hybrid
     do-context-shield-detector-regex

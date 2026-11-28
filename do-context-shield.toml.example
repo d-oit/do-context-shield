@@ -2,7 +2,7 @@
 # Plugin selection. All plugins have compiled-in defaults; a value here
 # overrides that default and is itself overridden by the matching CLI flag.
 [plugins]
-detector = "regex"                  # regex | gliner2 | hybrid | process
+detector = "regex"                  # regex | entropy | gliner2 | hybrid | process
 policy = "default"                  # default | matrix | process
 transformer = "pseudonymize"        # pseudonymize | generalize | mask | process
 # judge = "heuristics"             # heuristics | process (optional)

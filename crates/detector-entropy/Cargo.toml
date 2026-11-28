@@ -1,0 +1,17 @@
+[package]
+name = "do-context-shield-detector-entropy"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Entropy-based detector plugin (unrecognized credential shapes with context heuristics) for do-context-shield"
+homepage.workspace = true
+repository.workspace = true
+readme = "README.md"
+include = ["README.md", "src/**/*", "Cargo.toml"]
+
+[lints]
+workspace = true
+
+[dependencies]
+do-context-shield-plugin-api.workspace = true
