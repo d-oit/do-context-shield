@@ -61,7 +61,8 @@ Note: Operating system package managers (e.g. Homebrew formula, apt repositories
 - Optional semantic judge (`--judge heuristics` or a local process judge) that labels candidates; secrets stay redacted regardless of judge output.
 - In-memory vault with session scoping, plus an opt-in JSON vault for cross-process workflows that can be encrypted at rest with a key file (`create-key` generates a restrictive key; `--vault-key-file` selects it; `encrypt-vault` migrates an existing plaintext vault).
 - CLI over stdin/stdout.
-- MCP-style JSON-RPC stdio adapter with `context.sanitize`, `context.restore`, `context.inspect`, and `context.forget` tools.
+- MCP-style JSON-RPC stdio adapter with `context.sanitize`, `context.restore`, `context.inspect`, `context.forget`, and `context.verify` tools.
+- Output-side verification (`verify` CLI subcommand, `context.verify` MCP tool): scans agent or model output with the detector chain, reports kinds/spans/confidence without values, and fails closed on credential-category findings (`--fail-on secrets` default, `any`, `none`) — the OWASP LLM10 improper-output-handling complement to `sanitize`.
 - Agent skill instructions usable by coding clients that can execute shell tools.
 
 ## Architecture
@@ -80,6 +81,7 @@ Each implementation is replaceable by name through `plugin-registry`. The core d
 do-context-shield sanitize --session work-1 < prompt.txt
 printf '%s' '__DO_PRIVATE_EMAIL_1_9F3A2C7B5D1E4F08__' | do-context-shield restore --session work-1 --vault-file ~/.local/share/do-context-shield/vault.json
 printf '%s' 'contact me at alice@example.com' | do-context-shield inspect
+printf '%s' 'key = sk-test-0123456789abcdef' | do-context-shield verify; echo "exit=$?"   # 1: secret finding fails the gate
 printf '%s' 'contact me at alice@example.com' | do-context-shield sanitize --session work-1 --vault-file ~/.local/share/do-context-shield/vault.json
 
 do-context-shield mcp-stdio --vault-file ~/.local/share/do-context-shield/vault.json

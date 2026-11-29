@@ -138,9 +138,9 @@ async fn explicit_all_tools_enables_full_lifecycle() -> Result<(), Box<dyn Error
     let vault_str = vault_path.to_str().ok_or("invalid UTF-8 in vault path")?;
     let (client, _tmp) = start_client(&["--tools", "all", "--vault-file", vault_str]).await?;
 
-    // 1. Tool discovery: all 4 tools must be present
+    // 1. Tool discovery: all 5 tools must be present
     let tools = client.list_all_tools().await?;
-    assert_eq!(tools.len(), 4, "--tools all must expose 4 tools");
+    assert_eq!(tools.len(), 5, "--tools all must expose 5 tools");
     let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
     assert_eq!(
         names,
@@ -148,7 +148,8 @@ async fn explicit_all_tools_enables_full_lifecycle() -> Result<(), Box<dyn Error
             "context.sanitize",
             "context.restore",
             "context.inspect",
-            "context.forget"
+            "context.forget",
+            "context.verify"
         ]
     );
 

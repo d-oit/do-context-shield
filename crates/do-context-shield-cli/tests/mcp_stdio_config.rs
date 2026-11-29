@@ -71,7 +71,7 @@ fn tools_env_and_flag_override_the_configured_surface() {
         &[("DO_CONTEXT_SHIELD_TOOLS", "sanitize")],
     );
     let listed = session.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
-    assert_eq!(tool_names(&listed).len(), 4);
+    assert_eq!(tool_names(&listed).len(), 5);
     session.close();
 }
 
@@ -132,7 +132,7 @@ fn explicit_config_selects_the_tool_surface_and_context() {
     let mut session = McpSession::start_configured(home, &["--config", &config], &[]);
 
     let listed = session.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
-    assert_eq!(tool_names(&listed).len(), 4);
+    assert_eq!(tool_names(&listed).len(), 5);
 
     // `recipient = "local"` reaches the server default: a personal value to a
     // local recipient is kept, not pseudonymized.
