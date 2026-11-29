@@ -75,3 +75,47 @@ surface against its Unicode-scalar span, add both positive and negative cases
 for the boundary under review, and explicitly choose whether that case is a CI
 gate. Bump `revision`, review the report for new false positives and false
 negatives, and never add real PII or usable credentials.
+
+# Adversarial red-team corpus
+
+`adversarial/v1.json` is the versioned, maintainer-authored adversarial
+corpus: synthetic attack-shaped samples per OWASP LLM01:2026 guidance, which
+recommends a standing adversarial test suite rather than a one-time audit.
+The same license and synthetic-only provenance rules apply; credential-shaped
+values embed the marker word SYNTHETIC.
+
+## Annotation contract
+
+- `schema_version` and `revision` follow the detection-quality corpus rules;
+  bump `revision` when changing cases, expectations, or gates.
+- Each case declares one `attack` span (`surface` plus Unicode-scalar offsets,
+  validated by the runner) and a per-mode expectation: the entity kind a
+  defense must report overlapping that span, or `null` when no finding may
+  overlap it (a negative expectation — e.g. placeholder forgery must produce
+  no finding).
+- `modes` are the deterministic built-in detectors: `regex`, `entropy`,
+  `decode`.
+- `gate_modes` selects the modes whose expectations fail CI. Ungated cases
+  (documented residuals such as split payloads and homoglyph domains) still
+  contribute catch rates to the report; gating them would pin a known gap as
+  if it were a contract.
+
+## Running and reading reports
+
+The CI-gated report is produced by:
+
+```bash
+cargo test -p do-context-shield --test adversarial_redteam -- --nocapture
+```
+
+It prints a structured JSON report prefixed by `ADVERSARIAL_REDTEAM_REPORT`
+with, per mode and category, `caught`, `as_expected`, `total`, and
+`catch_rate`, plus the corpus revision and SHA-256. Findings carry case IDs,
+categories, and rates only — never case text or entity values. A regression in
+any gated expectation fails the test with the failing case and mode.
+
+Measured runs and triage live in
+[`docs/test-evidence/adversarial-redteam.md`](../test-evidence/adversarial-redteam.md);
+a gated-case change must update that record with the new measured report.
+EOF
+cargo fmt --check && echo FMT-OK; cargo clippy --workspace --all-targets 2>&1 | grep -cE "^warning:|^error"
