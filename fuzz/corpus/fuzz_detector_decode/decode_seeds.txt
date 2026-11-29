@@ -1,0 +1,10 @@
+# Fuzz seeds for `fuzz_detector_decode`: encoded sensitive values that the
+# decode stage must map back to their original encoded spans. Fake payloads
+# carry the marker word SYNTHETIC so the gitleaks allowlist (`.gitleaks.toml`)
+# can ignore the marked value itself while scanning stays active.
+# Base64-encoded email (SYNTHETIC fixture): YWxpY2UuU3ludGhldGljQGV4YW1wbGUuY29t
+YWxpY2UuU3ludGhldGljQGV4YW1wbGUuY29t
+# Hex-encoded role address (SYNTHETIC fixture)
+626f62406578616d706c652e636f6d
+# Percent-encoded password assignment (SYNTHETIC fixture)
+%70%61%73%73%77%6f%72%64%3d%53%79%6e%74%68%65%74%69%63

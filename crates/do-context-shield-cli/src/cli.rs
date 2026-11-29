@@ -349,9 +349,10 @@ fn parse_jurisdiction(value: &str) -> Result<String, String> {
 #[derive(Args, Default, Clone)]
 pub(crate) struct DetectorSelection {
     /// Detector plugin (default `regex`): `regex` (built-in), `entropy` (built-in high-entropy credential
-    /// shapes), `gliner2` (local ONNX NER), `hybrid` (regex plus the local ONNX NER model), or `process`
-    /// (local executable over newline-delimited JSON).
-    #[arg(long, value_parser = ["regex", "entropy", "gliner2", "hybrid", "process"])]
+    /// shapes), `decode` (built-in regex plus Base64/hex/percent decode-then-detect), `gliner2` (local ONNX
+    /// NER), `hybrid` (regex plus the local ONNX NER model), or `process` (local executable over
+    /// newline-delimited JSON).
+    #[arg(long, value_parser = ["regex", "entropy", "decode", "gliner2", "hybrid", "process"])]
     pub(crate) detector: Option<String>,
     /// Local directory holding the `GLiNER2` ONNX export; used with `--detector gliner2` and
     /// `--detector hybrid`.

@@ -28,6 +28,8 @@ ORDER=(
     do-context-shield-detector-gliner2
     do-context-shield-detector-hybrid
     do-context-shield-detector-regex
+    # dev-dependency on detector-regex keeps decode after it
+    do-context-shield-detector-decode
     do-context-shield-judge-heuristics
     do-context-shield-policy-default
     do-context-shield-policy-matrix
