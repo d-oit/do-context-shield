@@ -6,7 +6,7 @@ detector = "regex"                  # regex | entropy | gliner2 | hybrid | proce
 policy = "default"                  # default | matrix | process
 transformer = "pseudonymize"        # pseudonymize | generalize | mask | process
 # judge = "heuristics"             # heuristics | process (optional)
-# tools = "sanitize,inspect"       # mcp-stdio only: sanitize | restore | inspect | forget | all
+# tools = "sanitize,inspect"       # mcp-stdio only: sanitize | restore | inspect | verify | forget | all
 # model_dir = "path/to/gliner2"    # GLiNER2 ONNX export directory
 # Process selections are enabled by setting the matching [plugins] value to "process".
 # [process_plugins.detector]

@@ -4,7 +4,7 @@ use clap::Parser;
 use cli::{
     Cli, Command, ConfigArgs, ContextArgs, DetectorSelection, DoctorArgs, ForgetArgs, InspectArgs,
     InspectOutput, McpArgs, PipelineSelection, RestoreArgs, SanitizeArgs, VaultArgs,
-    VaultSelection,
+    VaultSelection, VerifyArgs, VerifyOutput,
 };
 use do_context_shield_core::canary::{canary_marker, verify_canary};
 use do_context_shield_plugin_api::ScopeId;
@@ -26,6 +26,7 @@ fn run_simple(command: Command, config: &config::Config) -> Result<(), Box<dyn s
         Command::Sanitize(args) => run_sanitize(args, config)?,
         Command::Restore(args) => run_restore(args, config)?,
         Command::Inspect(args) => run_inspect(args, config)?,
+        Command::Verify(args) => run_verify(args, config)?,
         Command::ExplainPolicy(args) => explain::run(args, config)?,
         Command::Forget(args) => run_forget(args, config)?,
         Command::McpStdio(args) => run_mcp(args, config)?,
@@ -154,6 +155,53 @@ fn run_inspect(
     let entities = pipeline.inspect(&input)?;
     serde_json::to_writer_pretty(io::stdout(), &InspectOutput { entities })?;
     println!();
+    Ok(())
+}
+
+fn run_verify(args: VerifyArgs, config: &config::Config) -> Result<(), Box<dyn std::error::Error>> {
+    let resolved = config::resolve(
+        &config::CliSelection {
+            detector: args.detector,
+            pipeline: PipelineSelection::default(),
+            vault: VaultSelection::default(),
+            vault_file: None,
+            vault_key_file: None,
+            audit_file: None,
+            audit_max_records: None,
+            audit_max_bytes: None,
+            vault_ttl_seconds: None,
+            context: ContextArgs::default(),
+            process: args.process,
+        },
+        config,
+    );
+    // `verify` runs the detector chain only, exactly like `inspect`: no
+    // transformation, no vault state, and no values in the report.
+    let pipeline = inspect_pipeline(&resolved)?;
+    let input = input::read_stdin()?;
+    let entities = pipeline.inspect(&input)?;
+    let secrets_present = entities
+        .iter()
+        .any(|entity| do_context_shield_plugin_api::is_secret_kind(&entity.kind));
+    let failed = match args.fail_on.as_str() {
+        "any" => !entities.is_empty(),
+        "none" => false,
+        _ => secrets_present,
+    };
+    serde_json::to_writer_pretty(
+        io::stdout(),
+        &VerifyOutput {
+            entities,
+            secrets_present,
+            fail_on: args.fail_on.clone(),
+            failed,
+        },
+    )?;
+    println!();
+    io::stdout().flush()?;
+    if failed {
+        std::process::exit(1);
+    }
     Ok(())
 }
 

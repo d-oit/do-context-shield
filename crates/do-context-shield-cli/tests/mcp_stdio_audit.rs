@@ -93,7 +93,7 @@ fn all_tools_keep_scoped_persisted_history_across_process_restart() {
     let args = persisted_args(&vault, &key, &audit);
     let mut server = start(child_home(outer.path()), &args, &[]);
     let listed = server.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
-    assert_eq!(tool_names(&listed).len(), 4);
+    assert_eq!(tool_names(&listed).len(), 5);
 
     let first = content_text(&server.send(&tool_call(
         "context.sanitize",
