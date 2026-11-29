@@ -13,6 +13,9 @@ paths = [
 regexes = [
     # judge-heuristics inline test: synthetic key used for the kind-abstention case.
     '''sk-test-0123456789abcdef''',
+    # Adversarial red-team corpus fixtures: a forged minted-shaped
+    # placeholder (engine token format, never a real secret).
+    '''__DO_PRIVATE_EMAIL_1_ABCDEF0123456789__''',
     # detector-decode fuzz seeds: encoded SYNTHETIC fixtures whose decoded
     # values carry the marker; the encoded form needs an explicit entry.
     '''YWxpY2UuU3ludGhldGljQGV4YW1wbGUuY29t''',
