@@ -296,6 +296,20 @@ struct DoctorReport {
     intra_threads: Option<usize>,
 }
 
+/// A readiness report for a built-in detector that needs no probe: always
+/// ready, with the given guidance.
+fn ready_report(detector: String, guidance: &str) -> DoctorReport {
+    DoctorReport {
+        detector,
+        available: true,
+        reason_code: "ready",
+        guidance: guidance.to_owned(),
+        layout: None,
+        max_tokens: None,
+        intra_threads: None,
+    }
+}
+
 /// Build the readiness report for one resolved detector selection.
 ///
 /// `hybrid` is reported through its `GLiNER2` half: it is ready only when a
@@ -305,26 +319,18 @@ struct DoctorReport {
 fn doctor_report(resolved: &config::Resolved) -> DoctorReport {
     let detector = resolved.detector.clone();
     match detector.as_str() {
-        "regex" => DoctorReport {
+        "regex" => ready_report(
             detector,
-            available: true,
-            reason_code: "ready",
-            guidance: "built-in regex detector; selected structured PII/credential formats only"
-                .to_owned(),
-            layout: None,
-            max_tokens: None,
-            intra_threads: None,
-        },
-        "entropy" => DoctorReport {
+            "built-in regex detector; selected structured PII/credential formats only",
+        ),
+        "entropy" => ready_report(
             detector,
-            available: true,
-            reason_code: "ready",
-            guidance: "built-in entropy detector; high-entropy credential shapes outside the known pattern set"
-                .to_owned(),
-            layout: None,
-            max_tokens: None,
-            intra_threads: None,
-        },
+            "built-in entropy detector; high-entropy credential shapes outside the known pattern set",
+        ),
+        "decode" => ready_report(
+            detector,
+            "built-in decode detector; regex over the raw input plus single-level hex/Base64/percent decodes",
+        ),
         "process" => {
             let configured = resolved
                 .detector_process
@@ -389,7 +395,8 @@ fn doctor_report(resolved: &config::Resolved) -> DoctorReport {
             detector: other.to_owned(),
             available: false,
             reason_code: "unknown_detector",
-            guidance: "expected `regex`, `entropy`, `gliner2`, `hybrid`, or `process`".to_owned(),
+            guidance: "expected `regex`, `entropy`, `decode`, `gliner2`, `hybrid`, or `process`"
+                .to_owned(),
             layout: None,
             max_tokens: None,
             intra_threads: None,

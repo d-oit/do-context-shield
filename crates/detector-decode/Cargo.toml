@@ -1,0 +1,20 @@
+[package]
+name = "do-context-shield-detector-decode"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Decode-then-detect detector plugin (Base64/hex/percent-encoded secrets) for do-context-shield"
+homepage.workspace = true
+repository.workspace = true
+readme = "README.md"
+include = ["README.md", "src/**/*", "Cargo.toml"]
+
+[lints]
+workspace = true
+
+[dependencies]
+do-context-shield-plugin-api.workspace = true
+
+[dev-dependencies]
+do-context-shield-detector-regex.workspace = true
