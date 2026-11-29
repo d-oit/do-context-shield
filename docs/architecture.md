@@ -84,6 +84,18 @@ the model provider, or the coding client's tool-authorization decisions.
   and plugin output is validated before anything is stored.
 - **Scope isolation.** Mappings resolve only in the session scope that created
   them; `delete_scope` and TTL expiry remove them.
+- **Placeholder provenance.** The built-in vaults resolve a token only when it
+  is the exact `__DO_PRIVATE_<KIND>_<COUNTER>_<16_HEX>__` shape the engine
+  minted for that scope — the 64-bit per-mapping entropy suffix is the
+  provenance, not the shape or the counter. A fabricated, legacy
+  (entropy-less), truncated, counter-colliding, cross-session, or TTL-expired
+  token fails resolution and stays literal; it is never expanded and never
+  resolves to another session's value. This is the format-versioning mechanism
+  too: `is_minted_placeholder_token` defines the one restorable format, and
+  legacy shapes deliberately do not qualify. A process vault owns its token
+  policy and is bound by the process-plugin trust model (a configured child is
+  trusted, like every configured plugin executable), so the guarantee holds for
+  the built-in memory and JSON vaults.
 - **Redacted observability.** CLI and MCP results, audit events, and stage error
   text never carry matched values; a plugin that formats input into its error
   cannot leak it.
