@@ -261,6 +261,13 @@ fn credential_value_for(kind: &str, rng: &mut Rng) -> Option<String> {
             rng.chars_with_alnum_tail(50, BASE64URL)
         ),
         "gitlab_token" => format!("glpat-{}", rng.chars_from(20, ALNUM)),
+        "supabase_key" => format!("sb_secret_{}", rng.chars_from(24, BASE64URL)),
+        "linear_token" => format!("lin_api_{}", rng.chars_from(40, ALNUM)),
+        "tailscale_key" => format!(
+            "tskey-auth-k{}-{}",
+            rng.chars_from(12, HEX),
+            rng.chars_from(24, BASE64URL)
+        ),
         _ => return None,
     })
 }
@@ -452,6 +459,9 @@ pub(super) fn adversarial_cases(rng: &mut Rng) -> Vec<(&'static str, String)> {
         ("huggingface_token", String::from("hf_short")),
         ("pypi_token", String::from("pypi-short")),
         ("gitlab_token", String::from("glpat-short")),
+        ("supabase_key", String::from("sb_secret_short")),
+        ("linear_token", String::from("lin_api_short")),
+        ("tailscale_key", String::from("tskey-short")),
     ]
 }
 
