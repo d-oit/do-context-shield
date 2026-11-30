@@ -19,15 +19,15 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-do-context-shield-core = { path = "../crates/privacy-core", version = "0.1.0" }
-do-context-shield-detector-regex = { path = "../crates/detector-regex", version = "0.1.0" }
-do-context-shield-detector-decode = { path = "../crates/detector-decode", version = "0.1.0" }
-do-context-shield-policy-default = { path = "../crates/policy-default", version = "0.1.0" }
-do-context-shield-transformer-pseudonymize = { path = "../crates/transformer-pseudonymize", version = "0.1.0" }
-do-context-shield-vault-memory = { path = "../crates/vault-memory", version = "0.1.0" }
-do-context-shield-vault-json = { path = "../crates/vault-json", version = "0.1.0" }
-do-context-shield-mcp-server = { path = "../crates/mcp-server", version = "0.1.0" }
-do-context-shield-plugin-api = { path = "../crates/plugin-api", version = "0.1.0" }
+do-context-shield-core = { path = "../crates/privacy-core", version = "0.2.0" }
+do-context-shield-detector-regex = { path = "../crates/detector-regex", version = "0.2.0" }
+do-context-shield-detector-decode = { path = "../crates/detector-decode", version = "0.2.0" }
+do-context-shield-policy-default = { path = "../crates/policy-default", version = "0.2.0" }
+do-context-shield-transformer-pseudonymize = { path = "../crates/transformer-pseudonymize", version = "0.2.0" }
+do-context-shield-vault-memory = { path = "../crates/vault-memory", version = "0.2.0" }
+do-context-shield-vault-json = { path = "../crates/vault-json", version = "0.2.0" }
+do-context-shield-mcp-server = { path = "../crates/mcp-server", version = "0.2.0" }
+do-context-shield-plugin-api = { path = "../crates/plugin-api", version = "0.2.0" }
 tempfile = "3.10"
 
 [[bin]]
