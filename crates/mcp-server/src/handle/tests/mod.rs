@@ -6,6 +6,7 @@ mod errors;
 mod pipeline;
 mod protocol_params;
 mod tool_surface;
+mod verify;
 
 fn pipeline() -> PrivacyPipeline {
     let vault = match do_context_shield_plugin_registry::vault("memory") {
@@ -363,7 +364,8 @@ fn tools_list_is_deterministic_and_cacheable() {
             "context.sanitize",
             "context.restore",
             "context.inspect",
-            "context.forget"
+            "context.forget",
+            "context.verify"
         ]
     );
     assert_eq!(

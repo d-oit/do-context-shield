@@ -30,7 +30,7 @@ pub(crate) use vault::{VaultKind, json_vault_file, vault_kind};
 const CONFIG_FILE_NAME: &str = "do-context-shield.toml";
 
 /// Detector plugin names accepted in the configuration file.
-const DETECTORS: [&str; 4] = ["regex", "gliner2", "hybrid", "process"];
+const DETECTORS: [&str; 6] = ["regex", "entropy", "decode", "gliner2", "hybrid", "process"];
 /// Policy plugin names accepted in the configuration file.
 const POLICIES: [&str; 3] = ["default", "matrix", "process"];
 /// Transformer plugin names accepted in the configuration file.

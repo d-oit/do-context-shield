@@ -160,6 +160,7 @@ fn tool_call(
                 Err(error) => tool_error(id, &error.to_string()),
             }
         }
+        "context.verify" => verify_call(pipeline, id, args),
         "context.forget" => {
             let session = match required_session(args, "context.forget") {
                 Ok(session) => session,
@@ -175,6 +176,67 @@ fn tool_call(
         }
         _ => error_response(id, -32601, "unknown tool"),
     })
+}
+
+/// One `context.verify` call: inspect the output text, report findings without
+/// values, and fail closed (`isError` result) when the configured threshold is
+/// met. `secrets` fails on credential-category kinds, `any` on any finding,
+/// `none` never fails.
+fn verify_call(pipeline: &mut PrivacyPipeline, id: Value, args: &Value) -> Value {
+    let text = match text_argument(args, "context.verify") {
+        Ok(text) => text,
+        Err(message) => return tool_error(id, &message),
+    };
+    let fail_on = match optional_string(args, "fail_on") {
+        Ok(fail_on) => fail_on,
+        Err(message) => return tool_error(id, &message),
+    };
+    let fail_on = match fail_on.as_deref() {
+        None | Some("secrets") => "secrets",
+        Some("any") => "any",
+        Some("none") => "none",
+        Some(other) => {
+            return tool_error(
+                id,
+                &format!(
+                    "context.verify: unknown fail_on `{other}` (accepted: secrets, any, none)"
+                ),
+            );
+        }
+    };
+    match pipeline.inspect(&text) {
+        Ok(entities) => {
+            let secrets_present = entities
+                .iter()
+                .any(|entity| do_context_shield_plugin_api::is_secret_kind(&entity.kind));
+            let failed = match fail_on {
+                "any" => !entities.is_empty(),
+                "none" => false,
+                _ => secrets_present,
+            };
+            let report = json!({
+                "entities": entities,
+                "secrets_present": secrets_present,
+                "fail_on": fail_on,
+                "failed": failed,
+            });
+            if failed {
+                tool_error(
+                    id,
+                    &format!(
+                        "context.verify: {} finding(s), secrets_present={secrets_present} (fail_on: {fail_on}); the output was not verified clean",
+                        entities.len()
+                    ),
+                )
+            } else {
+                response(
+                    id,
+                    json!({"content":[{"type":"text","text":report.to_string()}]}),
+                )
+            }
+        }
+        Err(error) => tool_error(id, &error.to_string()),
+    }
 }
 
 /// The JSON-RPC error for a frame the transport could not turn into a request.

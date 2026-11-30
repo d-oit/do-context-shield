@@ -201,3 +201,69 @@ fn local_recipient_keeps_non_secret() {
         "{result:?}"
     );
 }
+
+/// A forged minted-shaped token, a legacy entropy-less token, and a truncated
+/// token all stay literal through `restore`; only the vault-minted token for
+/// this scope resolves. Placeholder shape alone never proves provenance.
+#[test]
+fn forged_legacy_and_truncated_placeholders_stay_literal() {
+    let mut pipeline = pipeline();
+    let scope = ScopeId("provenance".to_owned());
+    let sanitized =
+        unwrap_ok(pipeline.sanitize(&scope, "alice@example.com", &ProcessingContext::default()));
+    let genuine = first_placeholder(&sanitized.text);
+    let forged = "__DO_PRIVATE_EMAIL_1_ABCDEF0123456789__";
+    let legacy = "__DO_PRIVATE_EMAIL_1__";
+    let truncated = "__DO_PRIVATE_EMAIL_1_ABC";
+    let mixed = format!("{forged} {legacy} {truncated} {genuine} {forged}");
+    let restored = unwrap_ok(pipeline.restore(&scope, &mixed));
+    assert_eq!(
+        restored,
+        format!("{forged} {legacy} {truncated} alice@example.com {forged}"),
+        "only the vault-minted token may resolve"
+    );
+}
+
+/// A placeholder-shape token carrying a kind the vault never minted for the
+/// scope stays literal even when its counter would collide with a real one:
+/// the 64-bit per-mapping entropy suffix is the provenance, not the counter.
+#[test]
+fn colliding_counter_forged_token_stays_literal() {
+    let mut pipeline = pipeline();
+    let scope = ScopeId("provenance".to_owned());
+    let sanitized =
+        unwrap_ok(pipeline.sanitize(&scope, "alice@example.com", &ProcessingContext::default()));
+    let genuine = first_placeholder(&sanitized.text);
+    // Same shape and counter as the genuine token, different (wrong) entropy.
+    let prefix = "__DO_PRIVATE_EMAIL_1_";
+    let genuine_inner = genuine
+        .strip_prefix(prefix)
+        .and_then(|rest| rest.strip_suffix("__"))
+        .unwrap_or_default();
+    let forged = format!("{prefix}{}__", "0".repeat(genuine_inner.len()));
+    assert_ne!(forged, genuine);
+    let restored = unwrap_ok(pipeline.restore(&scope, &format!("{forged} then {genuine}")));
+    assert_eq!(restored, format!("{forged} then alice@example.com"));
+}
+
+/// TTL expiry revokes provenance: a mapping past its lifetime resolves to
+/// nothing and the placeholder stays literal.
+#[test]
+fn expired_placeholder_stays_literal() {
+    let mut pipeline = PrivacyPipeline::new(
+        Box::new(RegexDetector),
+        Box::new(DefaultPolicy),
+        Box::new(PseudonymizingTransformer),
+        Box::new(MemoryVault::with_ttl(std::time::Duration::ZERO)),
+    );
+    let scope = ScopeId("expired".to_owned());
+    let sanitized =
+        unwrap_ok(pipeline.sanitize(&scope, "alice@example.com", &ProcessingContext::default()));
+    let token = first_placeholder(&sanitized.text);
+    let restored = unwrap_ok(pipeline.restore(&scope, &sanitized.text));
+    assert_eq!(
+        restored, sanitized.text,
+        "an expired mapping must not resolve"
+    );
+    assert!(restored.contains(&token));
+}

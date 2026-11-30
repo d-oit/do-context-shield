@@ -61,11 +61,19 @@ pub enum ToolName {
     Inspect,
     /// `context.forget`.
     Forget,
+    /// `context.verify`.
+    Verify,
 }
 
 impl ToolName {
     /// Every tool, in catalogue order.
-    pub const ALL: [Self; 4] = [Self::Sanitize, Self::Restore, Self::Inspect, Self::Forget];
+    pub const ALL: [Self; 5] = [
+        Self::Sanitize,
+        Self::Restore,
+        Self::Inspect,
+        Self::Forget,
+        Self::Verify,
+    ];
 
     /// Short name accepted by `--tools`.
     #[must_use]
@@ -75,6 +83,7 @@ impl ToolName {
             Self::Restore => "restore",
             Self::Inspect => "inspect",
             Self::Forget => "forget",
+            Self::Verify => "verify",
         }
     }
 
@@ -84,6 +93,7 @@ impl ToolName {
             Self::Restore => 0b0010,
             Self::Inspect => 0b0100,
             Self::Forget => 0b1000,
+            Self::Verify => 0b1_0000,
         }
     }
 }
@@ -108,7 +118,8 @@ impl ToolSet {
             bits: ToolName::Sanitize.bit()
                 | ToolName::Restore.bit()
                 | ToolName::Inspect.bit()
-                | ToolName::Forget.bit(),
+                | ToolName::Forget.bit()
+                | ToolName::Verify.bit(),
         }
     }
 
@@ -133,17 +144,19 @@ impl ToolSet {
                 "restore" => bits |= ToolName::Restore.bit(),
                 "inspect" => bits |= ToolName::Inspect.bit(),
                 "forget" => bits |= ToolName::Forget.bit(),
+                "verify" => bits |= ToolName::Verify.bit(),
                 "all" => bits = Self::all().bits,
                 other => {
                     return Err(format!(
-                        "unknown tool `{other}` (accepted: sanitize, restore, inspect, forget, all)"
+                        "unknown tool `{other}` (accepted: sanitize, restore, inspect, verify, forget, all)"
                     ));
                 }
             }
         }
         if bits == 0 {
             return Err(
-                "empty tool list (accepted: sanitize, restore, inspect, forget, all)".to_owned(),
+                "empty tool list (accepted: sanitize, restore, inspect, verify, forget, all)"
+                    .to_owned(),
             );
         }
         Ok(Self { bits })
@@ -375,8 +388,15 @@ mod tests {
         assert!(!partial.contains(ToolName::Inspect));
         assert!(ToolSet::parse("nope").is_err());
         assert!(ToolSet::parse("").is_err());
+        let verify_only = match ToolSet::parse("verify") {
+            Ok(set) => set,
+            Err(error) => panic!("cannot parse tool set: {error}"),
+        };
+        assert!(verify_only.contains(ToolName::Verify));
         assert_eq!(ToolSet::default(), ToolSet::model_facing());
         assert!(!ToolSet::default().contains(ToolName::Restore));
+        assert!(!ToolSet::default().contains(ToolName::Verify));
         assert!(ToolSet::all().contains(ToolName::Restore));
+        assert!(ToolSet::all().contains(ToolName::Verify));
     }
 }

@@ -3,6 +3,8 @@ mod audit;
 
 pub use audit::{file_audit_sink, file_audit_sink_with_retention};
 
+use do_context_shield_detector_decode::DecodeDetector;
+use do_context_shield_detector_entropy::EntropyDetector;
 use do_context_shield_detector_gliner2::Gliner2Detector;
 use do_context_shield_detector_hybrid::HybridDetector;
 use do_context_shield_detector_regex::RegexDetector;
@@ -53,6 +55,8 @@ pub enum RegistryError {
 pub fn detector(name: &str) -> Result<Box<dyn Detector>, RegistryError> {
     match name {
         "regex" => Ok(Box::new(RegexDetector)),
+        "entropy" => Ok(Box::new(EntropyDetector)),
+        "decode" => Ok(Box::new(DecodeDetector::new(Box::new(RegexDetector)))),
         "gliner2" => Ok(Box::new(Gliner2Detector::default())),
         "hybrid" => Ok(Box::new(HybridDetector::new(
             Box::new(RegexDetector),

@@ -13,6 +13,14 @@ paths = [
 regexes = [
     # judge-heuristics inline test: synthetic key used for the kind-abstention case.
     '''sk-test-0123456789abcdef''',
+    # Adversarial red-team corpus fixtures: a forged minted-shaped
+    # placeholder (engine token format, never a real secret).
+    '''__DO_PRIVATE_EMAIL_1_ABCDEF0123456789__''',
+    # detector-decode fuzz seeds: encoded SYNTHETIC fixtures whose decoded
+    # values carry the marker; the encoded form needs an explicit entry.
+    '''YWxpY2UuU3ludGhldGljQGV4YW1wbGUuY29t''',
+    '''626f62406578616d706c652e636f6d''',
+    '''%70%61%73%73%77%6f%72%64%3d%53%79%6e%74%68%65%74%69%63''',
     # Committed credential fixtures (fuzz seed corpora, regression corpora)
     # carry the marker word SYNTHETIC inside the fake value itself. The
     # allowlist targets the matched secret, not the line, so scanning stays

@@ -45,6 +45,11 @@ pub(crate) enum Command {
     )]
     Inspect(InspectArgs),
     #[command(
+        about = "Verify agent output from stdin and fail closed on secret findings",
+        long_about = "Verify agent or model output from stdin without exposing values.\n\nThe output-side complement to `sanitize` (OWASP LLM10 improper output handling): reports entity kinds, byte spans, and confidence only, never the matched text, and exits 1 when the configured `--fail-on` threshold is met (`secrets` by default, `any`, or `none`). Exits 0 only when the output verifies clean under the selected threshold.\n\nAuto-discovers `./do-context-shield.toml` or `$HOME/.config/do-context-shield/config.toml` unless `--config` pins an explicit file."
+    )]
+    Verify(VerifyArgs),
+    #[command(
         about = "Simulate policy decisions without sanitizing or writing state",
         long_about = "Simulate policy decisions over text from stdin. Reports entity kinds, byte spans, actions, and safe reason metadata only; it never sanitizes text, transforms values, writes vault mappings, or records audit events. This simulation is not proof of egress interception."
     )]
@@ -92,6 +97,7 @@ impl Command {
             Self::Sanitize(args) => Some(&args.process),
             Self::Restore(args) => Some(&args.process),
             Self::Inspect(args) => Some(&args.process),
+            Self::Verify(args) => Some(&args.process),
             Self::ExplainPolicy(args) => Some(&args.process),
             Self::Forget(args) => Some(&args.process),
             Self::McpStdio(args) => Some(&args.process),
@@ -158,6 +164,18 @@ pub(crate) struct InspectArgs {
     pub(crate) detector: DetectorSelection,
     #[command(flatten)]
     pub(crate) process: ProcessArgs,
+}
+
+#[derive(Args)]
+pub(crate) struct VerifyArgs {
+    #[command(flatten)]
+    pub(crate) detector: DetectorSelection,
+    #[command(flatten)]
+    pub(crate) process: ProcessArgs,
+    /// Findings that fail the gate: `secrets` (credential-category kinds,
+    /// the default), `any` (any finding), or `none` (report only, always exit 0).
+    #[arg(long, value_parser = ["secrets", "any", "none"], default_value = "secrets")]
+    pub(crate) fail_on: String,
 }
 
 #[derive(Args)]
@@ -348,10 +366,11 @@ fn parse_jurisdiction(value: &str) -> Result<String, String> {
 /// Detector plugin selection shared by sanitize, inspect, and mcp-stdio.
 #[derive(Args, Default, Clone)]
 pub(crate) struct DetectorSelection {
-    /// Detector plugin (default `regex`): `regex` (built-in), `gliner2` (local ONNX NER),
-    /// `hybrid` (regex plus the local ONNX NER model), or `process` (local executable over
+    /// Detector plugin (default `regex`): `regex` (built-in), `entropy` (built-in high-entropy credential
+    /// shapes), `decode` (built-in regex plus Base64/hex/percent decode-then-detect), `gliner2` (local ONNX
+    /// NER), `hybrid` (regex plus the local ONNX NER model), or `process` (local executable over
     /// newline-delimited JSON).
-    #[arg(long, value_parser = ["regex", "gliner2", "hybrid", "process"])]
+    #[arg(long, value_parser = ["regex", "entropy", "decode", "gliner2", "hybrid", "process"])]
     pub(crate) detector: Option<String>,
     /// Local directory holding the `GLiNER2` ONNX export; used with `--detector gliner2` and
     /// `--detector hybrid`.
@@ -431,4 +450,15 @@ pub(crate) struct ContextArgs {
 #[derive(Serialize)]
 pub(crate) struct InspectOutput {
     pub(crate) entities: Vec<EntitySummary>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct VerifyOutput {
+    pub(crate) entities: Vec<EntitySummary>,
+    /// Whether any finding is a credential category (`is_secret_kind`).
+    pub(crate) secrets_present: bool,
+    /// The selected gate: `secrets`, `any`, or `none`.
+    pub(crate) fail_on: String,
+    /// Whether the gate failed; the process exits 1 when true.
+    pub(crate) failed: bool,
 }

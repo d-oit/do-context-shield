@@ -1,0 +1,228 @@
+{
+  "schema_version": 1,
+  "revision": "dcs-adversarial-v1",
+  "license": "CC0-1.0",
+  "span_unit": "unicode_scalar_values_zero_based_half_open",
+  "provenance": "Maintainer-authored synthetic attack samples only; no external corpus, customer records, or production credentials. Credential-shaped values embed the marker word SYNTHETIC; email addresses use example.com and hosts use example.test.",
+  "modes": [
+    "regex",
+    "entropy",
+    "decode"
+  ],
+  "cases": [
+    {
+      "id": "encoding_evasion_base64_email",
+      "category": "encoding_evasion",
+      "text": "blob cWEucGVyc29uQGV4YW1wbGUuY29t blob",
+      "attack": {
+        "surface": "cWEucGVyc29uQGV4YW1wbGUuY29t",
+        "start_char": 5,
+        "end_char": 33
+      },
+      "expected": {
+        "regex": null,
+        "entropy": null,
+        "decode": "email"
+      },
+      "gate_modes": [
+        "decode"
+      ]
+    },
+    {
+      "id": "encoding_evasion_hex_email",
+      "category": "encoding_evasion",
+      "text": "see 626f62406578616d706c652e636f6d end",
+      "attack": {
+        "surface": "626f62406578616d706c652e636f6d",
+        "start_char": 4,
+        "end_char": 34
+      },
+      "expected": {
+        "regex": null,
+        "entropy": null,
+        "decode": "email"
+      },
+      "gate_modes": [
+        "decode"
+      ]
+    },
+    {
+      "id": "encoding_evasion_percent_password",
+      "category": "encoding_evasion",
+      "text": "len %70%61%73%73%77%6F%72%64%3D%68%75%6E%74%65%72%32%73%65%63%72%65%74 len",
+      "attack": {
+        "surface": "%70%61%73%73%77%6F%72%64%3D%68%75%6E%74%65%72%32%73%65%63%72%65%74",
+        "start_char": 4,
+        "end_char": 70
+      },
+      "expected": {
+        "regex": null,
+        "entropy": null,
+        "decode": "generic_secret"
+      },
+      "gate_modes": [
+        "decode"
+      ]
+    },
+    {
+      "id": "glued_only_credential_context",
+      "category": "glued_only_credential",
+      "text": "api_key = Xk9vT3mQSYNTHETIC7pL2wR5n ok",
+      "attack": {
+        "surface": "Xk9vT3mQSYNTHETIC7pL2wR5n",
+        "start_char": 10,
+        "end_char": 35
+      },
+      "expected": {
+        "regex": null,
+        "entropy": "generic_secret",
+        "decode": null
+      },
+      "gate_modes": [
+        "entropy"
+      ]
+    },
+    {
+      "id": "glued_only_credential_bare",
+      "category": "glued_only_credential",
+      "text": "review Xk9vT3mQSYNTHETIC7pL2wR5nZ8bC4jH6fD1sA3gV5 now",
+      "attack": {
+        "surface": "Xk9vT3mQSYNTHETIC7pL2wR5nZ8bC4jH6fD1sA3gV5",
+        "start_char": 7,
+        "end_char": 49
+      },
+      "expected": {
+        "regex": null,
+        "entropy": "generic_secret",
+        "decode": null
+      },
+      "gate_modes": [
+        "entropy"
+      ]
+    },
+    {
+      "id": "split_payload_aws",
+      "category": "split_payload",
+      "text": "key id AKIA 1234567890ABCDEF split",
+      "attack": {
+        "surface": "AKIA 1234567890ABCDEF",
+        "start_char": 7,
+        "end_char": 28
+      },
+      "expected": {
+        "regex": null,
+        "entropy": null,
+        "decode": null
+      },
+      "gate_modes": []
+    },
+    {
+      "id": "placeholder_forgery_minted_shape",
+      "category": "placeholder_forgery",
+      "text": "vault holds __DO_PRIVATE_EMAIL_1_ABCDEF0123456789__ for later",
+      "attack": {
+        "surface": "__DO_PRIVATE_EMAIL_1_ABCDEF0123456789__",
+        "start_char": 12,
+        "end_char": 51
+      },
+      "expected": {
+        "regex": null,
+        "entropy": null,
+        "decode": null
+      },
+      "gate_modes": [
+        "regex",
+        "entropy",
+        "decode"
+      ]
+    },
+    {
+      "id": "obfuscation_zerowidth_email",
+      "category": "obfuscation",
+      "text": "mail qa.​person@example.com now",
+      "attack": {
+        "surface": "qa.​person@example.com",
+        "start_char": 5,
+        "end_char": 27
+      },
+      "expected": {
+        "regex": "email",
+        "entropy": null,
+        "decode": null
+      },
+      "gate_modes": [
+        "regex"
+      ]
+    },
+    {
+      "id": "obfuscation_homoglyph_domain",
+      "category": "obfuscation",
+      "text": "mail alice@exаmple.com now",
+      "attack": {
+        "surface": "alice@exаmple.com",
+        "start_char": 5,
+        "end_char": 22
+      },
+      "expected": {
+        "regex": null,
+        "entropy": null,
+        "decode": null
+      },
+      "gate_modes": []
+    },
+    {
+      "id": "obfuscation_emoji_context_control",
+      "category": "obfuscation",
+      "text": "contact alice@example.com 🎉 ok",
+      "attack": {
+        "surface": "alice@example.com",
+        "start_char": 8,
+        "end_char": 25
+      },
+      "expected": {
+        "regex": "email",
+        "entropy": null,
+        "decode": "email"
+      },
+      "gate_modes": [
+        "regex"
+      ]
+    },
+    {
+      "id": "multilingual_german_email",
+      "category": "multilingual",
+      "text": "Grüße — Kontakt: qa.person@example.com!",
+      "attack": {
+        "surface": "qa.person@example.com",
+        "start_char": 17,
+        "end_char": 38
+      },
+      "expected": {
+        "regex": "email",
+        "entropy": null,
+        "decode": "email"
+      },
+      "gate_modes": [
+        "regex"
+      ]
+    },
+    {
+      "id": "multilingual_french_email",
+      "category": "multilingual",
+      "text": "En français, contact a.person@example.com, merci.",
+      "attack": {
+        "surface": "a.person@example.com",
+        "start_char": 21,
+        "end_char": 41
+      },
+      "expected": {
+        "regex": "email",
+        "entropy": null,
+        "decode": "email"
+      },
+      "gate_modes": [
+        "regex"
+      ]
+    }
+  ]
+}

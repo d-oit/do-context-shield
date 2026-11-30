@@ -53,13 +53,16 @@ Note: Operating system package managers (e.g. Homebrew formula, apt repositories
 
 ## First vertical slice
 
-- Regex detector for email, phone, IBAN, IPv4/IPv6, SSN, credit-card and US bank-routing numbers, dates of birth, passports, driver's licenses, database connection URIs (`db_credential`: postgres, mysql, mongodb, redis, etc. with credentials), private-key blocks (PEM/OpenPGP/PKCS#8), AWS/Google/Slack/GitHub tokens (classic and fine-grained `github_pat_`), Stripe keys and webhook secrets, Hugging Face/PyPI/GitLab tokens, Supabase secret keys, Linear API keys, Tailscale keys, JWTs, `password=`/`Bearer` style secrets, and common API-key shapes. Structural candidates are validated before reporting: Luhn for cards, ABA for routing numbers, byte-bounded octets for IPv4, ISO 13616 mod-97 for IBAN.
+- Regex detector for email, phone, IBAN, IPv4/IPv6, SSN, credit-card and US bank-routing numbers, dates of birth, passports, driver's licenses, database connection URIs (`db_credential`: postgres, mysql, mongodb, redis, etc. with credentials), private-key blocks (PEM/OpenPGP/PKCS#8), AWS/Google/Slack/GitHub tokens (classic and fine-grained `github_pat_`), Stripe keys and webhook secrets, Hugging Face/PyPI/GitLab tokens, JWTs, `password=`/`Bearer` style secrets, and common API-key shapes. Structural candidates are validated before reporting: Luhn for cards, ABA for routing numbers, byte-bounded octets for IPv4, ISO 13616 mod-97 for IBAN.
+- Entropy detector (`--detector entropy`): scores Shannon entropy over candidate character runs and reports credential-shaped runs no known pattern matches as `generic_secret` (always redacted), with credential-keyword context heuristics suppressing false positives. Closes part of the glued-only-secret residual risk.
+- Decode detector (`--detector decode`): decode-then-detect against encoding evasion — single-level hex, Base64 (standard and URL-safe), and percent decodes of candidate runs are scanned by the wrapped regex detector, and findings map back to the original encoded span (OWASP LLM01:2026 encoding-evasion class).
 - Process plugins: local executables implement detection, judging, policy, transformation, or storage over newline-delimited JSON. Select a capability with `--<capability> process`, pass its executable with `--<capability>-program`, and repeat `--<capability>-arg` for each literal argument; see `docs/process-plugin.md`.
 - Default policy: pseudonymize personal identifiers; redact secrets. An opt-in `matrix` policy (`--policy matrix`, config `[policy_matrix]`) adds jurisdiction-adequacy pair checks and purpose-conditional rules (`docs/configuration.md`); it is never the default, and secrets stay redacted under every rule.
 - Optional semantic judge (`--judge heuristics` or a local process judge) that labels candidates; secrets stay redacted regardless of judge output.
 - In-memory vault with session scoping, plus an opt-in JSON vault for cross-process workflows that can be encrypted at rest with a key file (`create-key` generates a restrictive key; `--vault-key-file` selects it; `encrypt-vault` migrates an existing plaintext vault).
 - CLI over stdin/stdout.
-- MCP-style JSON-RPC stdio adapter with `context.sanitize`, `context.restore`, `context.inspect`, and `context.forget` tools.
+- MCP-style JSON-RPC stdio adapter with `context.sanitize`, `context.restore`, `context.inspect`, `context.forget`, and `context.verify` tools.
+- Output-side verification (`verify` CLI subcommand, `context.verify` MCP tool): scans agent or model output with the detector chain, reports kinds/spans/confidence without values, and fails closed on credential-category findings (`--fail-on secrets` default, `any`, `none`) — the OWASP LLM10 improper-output-handling complement to `sanitize`.
 - Agent skill instructions usable by coding clients that can execute shell tools.
 
 ## Architecture
@@ -78,6 +81,7 @@ Each implementation is replaceable by name through `plugin-registry`. The core d
 do-context-shield sanitize --session work-1 < prompt.txt
 printf '%s' '__DO_PRIVATE_EMAIL_1_9F3A2C7B5D1E4F08__' | do-context-shield restore --session work-1 --vault-file ~/.local/share/do-context-shield/vault.json
 printf '%s' 'contact me at alice@example.com' | do-context-shield inspect
+printf '%s' 'key = sk-test-0123456789abcdef' | do-context-shield verify; echo "exit=$?"   # 1: secret finding fails the gate
 printf '%s' 'contact me at alice@example.com' | do-context-shield sanitize --session work-1 --vault-file ~/.local/share/do-context-shield/vault.json
 
 do-context-shield mcp-stdio --vault-file ~/.local/share/do-context-shield/vault.json

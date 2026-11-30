@@ -4,7 +4,7 @@ The core does not know which detector, judge, policy, transformer, or vault is u
 
 | Capability | Contract | Initial plugin | Future replacements |
 | --- | --- | --- | --- |
-| detection | `Detector` | regex, `detector-gliner2` (local ONNX NER), `detector-hybrid` (regex + model), `plugin-process` (`detect`) | custom local NER, rules |
+| detection | `Detector` | regex, `detector-entropy` (high-entropy credential shapes), `detector-decode` (Base64/hex/percent decode-then-detect), `detector-gliner2` (local ONNX NER), `detector-hybrid` (regex + model), `plugin-process` (`detect`) | custom local NER, rules |
 | judging | `SemanticJudge` | `judge-heuristics` (local rules), `plugin-process` (`judge`) | local model, hosted judge via process |
 | policy | `Policy` | default, matrix (opt-in jurisdiction adequacy + purpose mapping), `plugin-process` (`plan`) | project policy, enterprise DLP |
 | transformation | `Transformer` | pseudonymize, generalize, mask, `plugin-process` (`transform`) | redact, encrypt, format-preserving |
