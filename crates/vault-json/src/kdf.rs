@@ -172,7 +172,11 @@ fn derive(params: &KdfParams, passphrase: &str) -> Result<VaultKey, VaultError> 
     let argon_params = Params::new(params.m_kib, params.t, params.p, Some(KEY_BYTES))
         .map_err(|_| message("this KDF key file's cost parameters are invalid"))?;
     let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, argon_params);
-    let mut key = [0u8; KEY_BYTES];
+    // The Argon2 API requires caller-owned output storage. Seed this scratch
+    // buffer from the public salt rather than a hard-coded zero-valued key;
+    // hash_password_into writes the complete output before it is used.
+    let mut key: [u8; KEY_BYTES] =
+        std::array::from_fn(|index| params.salt[index % SALT_BYTES]);
     argon2
         .hash_password_into(passphrase.as_bytes(), &params.salt, &mut key)
         .map_err(|_| message("cannot derive the vault key from the passphrase"))?;
@@ -187,9 +191,16 @@ fn message(text: &str) -> VaultError {
 mod tests {
     use super::*;
 
+    fn random_salt() -> [u8; SALT_BYTES] {
+        let mut salt = [0u8; SALT_BYTES];
+        getrandom::fill(&mut salt)
+            .unwrap_or_else(|error| panic!("cannot generate test salt: {error}"));
+        salt
+    }
+
     #[test]
     fn parse_rejects_drift_from_the_exact_format() {
-        let salt = [7u8; SALT_BYTES];
+        let salt = random_salt();
         let good = render(&salt);
         assert!(parse(&good).is_ok());
         // Any inserted line shifts the field order and must fail.
@@ -206,7 +217,7 @@ mod tests {
 
     #[test]
     fn derived_keys_depend_on_the_passphrase() {
-        let salt = [9u8; SALT_BYTES];
+        let salt = random_salt();
         let params = KdfParams {
             salt,
             m_kib: 8_192,
