@@ -6,8 +6,12 @@ use do_context_shield_mcp_server::ToolSet;
 use do_context_shield_plugin_api::is_valid_jurisdiction;
 use serde::Serialize;
 use std::path::PathBuf;
+mod path;
 mod process;
+mod vault_args;
+pub(crate) use path::{PathInputArgs, PathOutputArgs};
 pub(crate) use process::ProcessArgs;
+pub(crate) use vault_args::VaultArgs;
 
 #[derive(Parser)]
 #[command(
@@ -142,9 +146,15 @@ pub(crate) struct SanitizeArgs {
     pub(crate) context: ContextArgs,
     #[command(flatten)]
     pub(crate) audit: AuditArgs,
+    /// Input file or directory and its walk bounds (instead of stdin).
+    #[command(flatten)]
+    pub(crate) path_input: PathInputArgs,
+    /// Output destination and report modes for `--path` input.
+    #[command(flatten)]
+    pub(crate) path_output: PathOutputArgs,
     /// Append a keyed canary marker (HMAC-SHA256 over the session) to the output.
     /// The key must be owner-only on Unix or have a restrictive DACL on Windows.
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["output", "in_place", "check"])]
     pub(crate) canary_key_file: Option<PathBuf>,
 }
 
@@ -164,6 +174,9 @@ pub(crate) struct InspectArgs {
     pub(crate) detector: DetectorSelection,
     #[command(flatten)]
     pub(crate) process: ProcessArgs,
+    /// Input file or directory and its walk bounds (instead of stdin).
+    #[command(flatten)]
+    pub(crate) path_input: PathInputArgs,
 }
 
 #[derive(Args)]
@@ -202,27 +215,6 @@ pub(crate) struct ForgetArgs {
     pub(crate) process: ProcessArgs,
     #[command(flatten)]
     pub(crate) audit: AuditArgs,
-}
-
-/// Session scope and vault selection shared by sanitize, restore, and forget.
-#[derive(Args)]
-pub(crate) struct VaultArgs {
-    /// Session scope for the vault mappings.
-    ///
-    /// Required on every command: an implicit default scope would let
-    /// concurrent tasks resolve each other's placeholders, which explicit
-    /// session scoping exists to prevent.
-    #[arg(long)]
-    pub(crate) session: String,
-    /// Optional local file for persistence across separate CLI processes (JSON vault).
-    #[arg(long)]
-    pub(crate) vault_file: Option<PathBuf>,
-    /// Optional 64-hex-character key file that encrypts the JSON vault at rest
-    /// (requires `--vault-file`; on Unix the key file must be owner-only).
-    #[arg(long)]
-    pub(crate) vault_key_file: Option<PathBuf>,
-    #[command(flatten)]
-    pub(crate) store: VaultSelection,
 }
 
 #[derive(Args)]

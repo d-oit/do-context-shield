@@ -84,6 +84,12 @@ printf '%s' 'contact me at alice@example.com' | do-context-shield inspect
 printf '%s' 'key = sk-test-0123456789abcdef' | do-context-shield verify; echo "exit=$?"   # 1: secret finding fails the gate
 printf '%s' 'contact me at alice@example.com' | do-context-shield sanitize --session work-1 --vault-file ~/.local/share/do-context-shield/vault.json
 
+# File/directory mode: sanitize the context the agent will actually read.
+do-context-shield sanitize --session work-1 --path ./ctx --ext txt,log,md --output ./ctx-clean
+do-context-shield sanitize --session work-1 --path ./notes.env --in-place   # explicit opt-in rewrite
+do-context-shield sanitize --session work-1 --path ./ctx --check            # per-file findings report, no writes
+do-context-shield inspect --path ./ctx                                      # per-file entities, no values
+
 do-context-shield mcp-stdio --vault-file ~/.local/share/do-context-shield/vault.json
 
 do-context-shield config   # effective plugin/context selection with its source layer
@@ -94,6 +100,8 @@ do-context-shield doctor --detector gliner2 --model-dir ~/.local/share/do-contex
 do-context-shield verify-audit --audit-file ~/.local/share/do-context-shield/audit.jsonl
 # ^ hash-chain integrity report: record index + safe category only
 ```
+
+`--path` accepts one file or a directory. A directory walk is deterministic (sorted paths), includes hidden files (`.env` counts), and never follows symlinks. It fails closed at its bounds: binary and oversized files (`--max-file-bytes`, default 1 MiB) are skipped with a warning, while undecodable (non-UTF-8) content, a tree deeper than `--max-depth` (default 8), or more than `--max-files` (default 512) matches abort the command rather than silently scanning a subset. All documents of one call share the session scope, so the same value mints the same placeholder across files. Sources are never modified unless `--in-place` is passed; `--output` mirrors the tree to a destination instead.
 
 `restore` only resolves tokens held by the same local vault/session, and only the exact token the vault minted. The built-in memory and JSON vaults add per-mapping entropy, so a fabricated `__DO_PRIVATE_*__` string does not resolve; process vaults own their token policy and must be trusted local plugins. Nothing leaves the process unless a caller explicitly sends sanitized text onward. The optional JSON vault contains original values by design; protect that local file and use it only when cross-process restoration is required.
 
