@@ -173,6 +173,8 @@ fn walk_directory(
             if file_type.is_symlink() {
                 continue;
             }
+            // Only recurse into directories and include regular files.
+            // FIFOs or devices can block on reads; sockets are not context files.
             if file_type.is_dir() {
                 let child_depth = depth + 1;
                 if child_depth > limits.max_depth {
@@ -184,8 +186,6 @@ fn walk_directory(
                     .into());
                 }
                 stack.push((path, child_depth));
-            // Only regular files are candidates. Opening FIFOs or devices can
-            // block indefinitely, and sockets are not useful context files.
             } else if file_type.is_file()
                 && matches_extension(&path, limits.extensions.as_deref())
             {
