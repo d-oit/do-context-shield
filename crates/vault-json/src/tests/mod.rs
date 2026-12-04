@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 mod batch;
 mod crypto;
 mod encrypted;
+mod kdf;
 mod key_file;
 mod ttl;
 

@@ -40,23 +40,44 @@ impl VaultKey {
         Self(bytes)
     }
 
-    /// Read a key from a file holding exactly 64 hex characters.
+    /// Read a key from a file holding either a raw 64-hex key or a KDF
+    /// parameter file.
     ///
-    /// Surrounding whitespace (for example a trailing newline) is ignored. On
-    /// Unix the file must not be readable or writable by group or others; on
-    /// Windows its DACL must restrict allow ACEs to the current user, SYSTEM,
-    /// and Built-in Administrators. Other platforms skip the permission check.
+    /// A raw file holds exactly 64 hex characters (created by
+    /// `create-key --output <path>`). A KDF parameter file (created by
+    /// `create-key --passphrase`) holds public Argon2id parameters; the key
+    /// is derived from the passphrase in [`crate::kdf::PASSPHRASE_ENV`], so
+    /// no raw key material is stored on disk. Surrounding whitespace (for
+    /// example a trailing newline) is ignored. On Unix the file must not be
+    /// readable or writable by group or others; on Windows its DACL must
+    /// restrict allow ACEs to the current user, SYSTEM, and Built-in
+    /// Administrators. Other platforms skip the permission check.
     ///
     /// # Errors
     ///
     /// Returns [`VaultError`] when the file cannot be read, violates its
-    /// platform's permission policy, or does not hold exactly 32 hex-encoded
-    /// bytes. The message names only the operation and failure class: never the
-    /// resolved path, the OS error text, or any key material.
+    /// platform's permission policy, does not hold a recognized key format,
+    /// or is a KDF file whose [`crate::kdf::PASSPHRASE_ENV`] variable is
+    /// unset or empty. The message names only the operation and failure
+    /// class: never the resolved path, the OS error text, or any key
+    /// material.
     pub fn from_file(path: &Path) -> Result<Self, VaultError> {
         #[cfg(any(unix, windows))]
         check_key_file_permissions(path)?;
         let text = fs::read_to_string(path).map_err(|error| key_file_read_error(&error))?;
+        if crate::kdf::is_kdf_key_file(&text) {
+            // Parse before touching the passphrase: a malformed parameter
+            // file must report its format problem regardless of the
+            // environment.
+            let params = crate::kdf::parse(&text)?;
+            let passphrase = std::env::var(crate::kdf::PASSPHRASE_ENV).map_err(|_| {
+                VaultError::Message(
+                    "this vault key file holds KDF parameters; set DO_CONTEXT_SHIELD_VAULT_PASSPHRASE to the passphrase that created it (or use a raw 64-hex key file from `create-key --output <path>`)"
+                        .to_owned(),
+                )
+            })?;
+            return crate::kdf::derive_parsed(&params, &passphrase);
+        }
         Self::from_hex(&text)
     }
 
@@ -280,7 +301,7 @@ pub(super) fn decrypt(value: serde_json::Value, key: &VaultKey) -> Result<Vec<u8
         )
         .map_err(|_| {
             VaultError::Message(
-                "vault could not be decrypted with the configured key (wrong key or modified file)"
+                "vault could not be decrypted with the configured key (wrong key or passphrase, or modified file)"
                     .to_owned(),
             )
         })

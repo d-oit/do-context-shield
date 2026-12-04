@@ -37,14 +37,31 @@ struct TemporaryKeyFile {
 /// setup, writing, cleanup, or atomic publication fails. The destination is
 /// never overwritten.
 pub fn create_key_file(path: &Path) -> Result<(), VaultError> {
-    if path.file_name().is_none() {
-        return Err(message(CREATE_ERROR));
-    }
-
     let mut key = [0_u8; KEY_BYTES];
     getrandom::fill(&mut key).map_err(|_| message(GENERATE_ERROR))?;
     let mut contents = encode_hex(&key);
     contents.push('\n');
+    publish_restricted_file(path, &contents)
+}
+
+/// Write `contents` to a new platform-restricted file published atomically at
+/// `path`, without replacing an existing destination.
+///
+/// On Unix, the file is created with mode `0600`. On Windows, the initial
+/// `CREATE_NEW` call receives a protected DACL limited to the effective user,
+/// SYSTEM, and Built-in Administrators; the file ACL is verified before any
+/// content is written. A same-directory hard link publishes the completed
+/// file atomically without replacing a target.
+///
+/// # Errors
+///
+/// Returns a fixed, non-sensitive [`VaultError`] if permission setup,
+/// writing, cleanup, or atomic publication fails. The destination is never
+/// overwritten.
+pub(super) fn publish_restricted_file(path: &Path, contents: &str) -> Result<(), VaultError> {
+    if path.file_name().is_none() {
+        return Err(message(CREATE_ERROR));
+    }
 
     let temporary_path = temporary_key_path(path)?;
     let mut file = open_temporary_key_file(&temporary_path)?;
@@ -220,11 +237,10 @@ fn remove_temporary_file(path: &Path) -> bool {
         Err(_) => false,
     }
 }
-/// Verify the published file contents using a fixed-size stack buffer.
+
+/// Verify the published file contents byte for byte (any format: raw key or
+/// KDF parameters).
 fn published_contents_match(path: &Path, expected: &[u8]) -> bool {
-    if expected.len() != KEY_BYTES * 2 + 1 {
-        return false;
-    }
     let Ok(mut file) = File::open(path) else {
         return false;
     };
@@ -234,7 +250,7 @@ fn published_contents_match(path: &Path, expected: &[u8]) -> bool {
     if metadata.len() != expected.len() as u64 {
         return false;
     }
-    let mut actual = [0_u8; KEY_BYTES * 2 + 1];
+    let mut actual = vec![0_u8; expected.len()];
     file.read_exact(&mut actual).is_ok() && actual.as_slice() == expected
 }
 

@@ -292,3 +292,100 @@ fn create_key_command_creates_a_private_usable_key_without_loading_config() {
     );
     assert!(vault_contents(&vault).contains("\"cipher\""));
 }
+
+/// The passphrase environment variable shared by create-time and use-time.
+const PASSPHRASE_ENV: &str = "DO_CONTEXT_SHIELD_VAULT_PASSPHRASE";
+
+#[test]
+fn passphrase_kdf_key_file_round_trips_across_processes() {
+    let dir = temp_dir();
+    let key = dir.path().join("kdf.key");
+    let vault = dir.path().join("vault.json");
+
+    // Creation reads the passphrase from the environment.
+    let created = cmd(dir.path())
+        .args(["create-key", "--passphrase", "--output"])
+        .arg(&key)
+        .env(PASSPHRASE_ENV, "correct horse battery staple")
+        .assert()
+        .success();
+    assert!(
+        String::from_utf8_lossy(&created.get_output().stdout).contains("Created key file"),
+        "{}",
+        String::from_utf8_lossy(&created.get_output().stdout)
+    );
+    // The file holds parameters, never the derived key.
+    let key_text = match std::fs::read_to_string(&key) {
+        Ok(text) => text,
+        Err(error) => panic!("cannot read KDF key file: {error}"),
+    };
+    assert!(
+        key_text.starts_with("DO-CONTEXT-SHIELD KDF KEY FILE V1"),
+        "{key_text}"
+    );
+    assert!(!key_text.lines().any(|line| line.len() == 64), "{key_text}");
+
+    // Sanitize and restore in separate processes with the same passphrase.
+    let sanitized = vault_command(dir.path(), "sanitize", &vault, Some(&key))
+        .env(PASSPHRASE_ENV, "correct horse battery staple")
+        .write_stdin("contact alice@example.com")
+        .assert()
+        .success();
+    let ciphertext = String::from_utf8_lossy(&sanitized.get_output().stdout).into_owned();
+    common::assert_contains_placeholder(&ciphertext, "EMAIL", 1);
+
+    let restored = vault_command(dir.path(), "restore", &vault, Some(&key))
+        .env(PASSPHRASE_ENV, "correct horse battery staple")
+        .write_stdin(ciphertext.as_bytes())
+        .assert()
+        .success();
+    assert_eq!(
+        String::from_utf8_lossy(&restored.get_output().stdout),
+        "contact alice@example.com"
+    );
+
+    // A wrong passphrase fails closed with a value-free error.
+    let wrong = vault_command(dir.path(), "restore", &vault, Some(&key))
+        .env(PASSPHRASE_ENV, "wrong passphrase entirely")
+        .write_stdin(ciphertext.as_bytes())
+        .assert()
+        .failure();
+    let stderr = String::from_utf8_lossy(&wrong.get_output().stderr);
+    assert!(!stderr.contains("alice@example.com"), "{stderr}");
+    assert!(!stderr.contains("correct horse battery staple"), "{stderr}");
+
+    // No passphrase at all fails with the named environment variable.
+    let missing = vault_command(dir.path(), "sanitize", &vault, Some(&key))
+        .env_remove(PASSPHRASE_ENV)
+        .write_stdin("contact alice@example.com")
+        .assert()
+        .failure();
+    let stderr = String::from_utf8_lossy(&missing.get_output().stderr);
+    assert!(
+        stderr.contains("DO_CONTEXT_SHIELD_VAULT_PASSPHRASE"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn create_key_passphrase_without_env_or_tty_fails_named() {
+    let dir = temp_dir();
+    let key = dir.path().join("kdf.key");
+    let failed = cmd(dir.path())
+        .args(["create-key", "--passphrase", "--output"])
+        .arg(&key)
+        .env_remove("DO_CONTEXT_SHIELD_VAULT_PASSPHRASE")
+        .write_stdin("")
+        .assert()
+        .failure();
+    let stderr = String::from_utf8_lossy(&failed.get_output().stderr);
+    assert!(
+        stderr.contains("DO_CONTEXT_SHIELD_VAULT_PASSPHRASE"),
+        "{stderr}"
+    );
+    // Nothing was written.
+    assert!(
+        std::fs::metadata(&key).is_err(),
+        "a failed passphrase creation must not write a key file"
+    );
+}

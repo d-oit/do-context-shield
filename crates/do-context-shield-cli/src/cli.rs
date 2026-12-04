@@ -281,9 +281,15 @@ pub(crate) struct ConfigArgs {
 /// Create a new platform-restricted key file without replacing an existing path.
 #[derive(Args)]
 pub(crate) struct CreateKeyArgs {
-    /// Destination for the new 64-character hexadecimal key.
+    /// Destination for the new key file.
     #[arg(long, value_name = "PATH")]
     pub(crate) output: PathBuf,
+    /// Derive the vault key from a passphrase (Argon2id) instead of storing a
+    /// raw random key. The file then holds public KDF parameters only; the
+    /// passphrase is taken from `DO_CONTEXT_SHIELD_VAULT_PASSPHRASE`, or
+    /// prompted twice with echo disabled when stdin is a terminal.
+    #[arg(long)]
+    pub(crate) passphrase: bool,
 }
 
 /// Rewrite an existing plaintext JSON vault in the encrypted format.
