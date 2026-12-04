@@ -186,7 +186,8 @@ fn walk_directory(
                     .into());
                 }
                 stack.push((path, child_depth));
-            } else if file_type.is_file() && matches_extension(&path, limits.extensions.as_deref()) {
+            } else if file_type.is_file() && matches_extension(&path, limits.extensions.as_deref())
+            {
                 if candidates.len() == limits.max_files {
                     return Err(format!(
                         "directory contains more than --max-files {} matching files; raise --max-files or scope the walk with --ext",
