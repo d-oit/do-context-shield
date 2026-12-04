@@ -184,6 +184,10 @@ fn walk_directory(
                     .into());
                 }
                 stack.push((path, child_depth));
+            } else if !file_type.is_file() {
+                // Never open sockets, FIFOs, devices, or other special files:
+                // reads may block indefinitely or produce unbounded data.
+                continue;
             } else if matches_extension(&path, limits.extensions.as_deref()) {
                 if candidates.len() == limits.max_files {
                     return Err(format!(
@@ -199,11 +203,14 @@ fn walk_directory(
     candidates.sort();
     let mut files = Vec::with_capacity(candidates.len());
     for path in candidates {
-        let display = path
-            .strip_prefix(root)
-            .unwrap_or(&path)
-            .display()
-            .to_string();
+        let relative = path.strip_prefix(root).unwrap_or(&path);
+        // Reports and output headers use one platform-independent separator.
+        // Joining components preserves literal backslashes in Unix filenames.
+        let display = relative
+            .components()
+            .map(|component| component.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
         match read_file(&path, limits)? {
             FileRead::Text(content) => files.push(LoadedFile {
                 path,
@@ -265,7 +272,17 @@ fn matches_extension(path: &Path, extensions: Option<&[String]>) -> bool {
     let Some(extensions) = extensions else {
         return true;
     };
-    let Some(extension) = path.extension().and_then(|value| value.to_str()) else {
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .or_else(|| {
+            // Path::extension() intentionally returns None for a lone dotfile
+            // such as ".env"; treat its name as the extension for filtering.
+            let name = path.file_name()?.to_str()?;
+            name.strip_prefix('.')
+                .filter(|extension| !extension.is_empty() && !extension.contains('.'))
+        });
+    let Some(extension) = extension else {
         return false;
     };
     let extension = extension.to_ascii_lowercase();

@@ -96,12 +96,15 @@ fn run_sanitize(
         },
         config,
     );
-    let mut pipeline = build_pipeline(&resolved)?;
-    let context = resolved.to_context();
     let (files, kind) = load_input_files(&args.path_input)?;
     if args.path_output.check {
+        // Check is detection-only: it must not open vault/audit state or build
+        // policy, transformer, and judge plugins that this path never invokes.
+        let pipeline = inspect_pipeline(&resolved)?;
         return path_mode::check_files(&pipeline, &files);
     }
+    let mut pipeline = build_pipeline(&resolved)?;
+    let context = resolved.to_context();
     let destination = if args.path_output.in_place {
         path_mode::Destination::InPlace
     } else if let Some(output) = &args.path_output.output {
