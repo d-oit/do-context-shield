@@ -138,7 +138,14 @@ This dated archive preserves the completed entries removed from `plans/backlog.m
   directories, checks `--version` and `doctor`, then runs the existing
   zero-leak smoke against that installed binary. The local `v0.1.0` install
   smoke passed; `scripts/publish-crates.sh --dry-run` and `--needs-publish`
-  confirmed all 18 versions are already published. An actual workflow rerun
-  has not been dispatched because it would replace the existing GitHub release
-  assets.
+  confirmed all 18 versions are already published. **Live rerun verified (2026-12-04)**:
+  [workflow run 47304263458](https://github.com/d-oit/do-context-shield/actions/runs/47304263458)
+  ran from source commit `3c07f90a19b5405133afe2539ae5cedd2d433d75` (workspace
+  version `0.1.0`). Preflight, all four platform builds and smoke tests, and
+  the GitHub Release upload passed. The crates.io job confirmed all package
+  versions already existed, so no crates were published. The five v0.1.0
+  release assets were refreshed; `sha256sum --check SHA256SUMS` passed for all
+  four archives. A clean Cargo-home install of `do-context-shield 0.1.0`
+  passed `--version`, `doctor` (`available: true`), and the synthetic
+  zero-leak sanitize/restore/MCP smoke with Rust 1.99.
 

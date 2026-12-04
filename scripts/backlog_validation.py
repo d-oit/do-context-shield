@@ -20,7 +20,6 @@ SECTION_STATUSES = {
 }
 # Remove a required item only after its blocker or residual is explicitly resolved.
 REQUIRED_ITEMS = {
-    "Issue #188: approval to rerun the release workflow": "blocked",
     "Claude Code end-to-end client probe": "blocked",
     "Glued-only secret occurrences can evade detection": "residual-risk",
 }
