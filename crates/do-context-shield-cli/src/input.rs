@@ -184,11 +184,11 @@ fn walk_directory(
                     .into());
                 }
                 stack.push((path, child_depth));
-            } else if !file_type.is_file() {
-                // Never open sockets, FIFOs, devices, or other special files:
-                // reads may block indefinitely or produce unbounded data.
-                continue;
-            } else if matches_extension(&path, limits.extensions.as_deref()) {
+            // Only regular files are candidates. Opening FIFOs or devices can
+            // block indefinitely, and sockets are not useful context files.
+            } else if file_type.is_file()
+                && matches_extension(&path, limits.extensions.as_deref())
+            {
                 if candidates.len() == limits.max_files {
                     return Err(format!(
                         "directory contains more than --max-files {} matching files; raise --max-files or scope the walk with --ext",

@@ -1,7 +1,7 @@
 //! Edge-case regression tests for path-based CLI input.
- //!
- //! These tests cover dotfile extension matching, detection-only checks, and
- //! skipping non-regular filesystem entries.
+//!
+//! These tests cover dotfile extension matching, detection-only checks, and
+//! skipping non-regular filesystem entries.
 
 mod common;
 
@@ -86,7 +86,10 @@ fn check_does_not_initialize_unused_pipeline_stages() {
         .assert()
         .success();
 
-    assert!(!unavailable.exists(), "check must not initialize vault/audit files");
+    assert!(
+        !unavailable.exists(),
+        "check must not initialize vault/audit files"
+    );
     let stdout = stdout_of(&out);
     assert!(!stdout.contains("alice@example.com"), "{stdout}");
     let report = parse_json(&stdout);
