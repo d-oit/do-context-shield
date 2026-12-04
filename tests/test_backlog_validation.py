@@ -106,8 +106,8 @@ class BacklogValidationTests(unittest.TestCase):
         path = self.root / "plans" / "backlog.md"
         required_entries = (
             (
-                "Issue #188",
-                "### Issue #188: approval to rerun the release workflow\n- **Status**: blocked\n\n",
+                "Claude Code",
+                "### Claude Code end-to-end client probe\n- **Status**: blocked\n\n",
             ),
             (
                 "Glued-only secret",

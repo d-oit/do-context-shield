@@ -6,13 +6,6 @@ The do-harness task runtime (`.do-harness/agent_state.db`, `do-harness task list
 
 ## External blockers
 
-### Issue #188: approval to rerun the release workflow
-
-- **Status**: blocked
-- **Blocker**: maintainer approval is required before rerunning the `v0.1.0` release workflow because it would replace existing GitHub release assets. All 18 crates are published and trusted publishing is configured, but the live release-workflow rerun remains unverified.
-- **Next action**: obtain explicit maintainer approval for the live rerun, then perform the documented release verification; keep this blocker until the workflow completes successfully.
-- **References**: [issue #188](https://github.com/d-oit/do-context-shield/issues/188), [publication history](../docs/decisions/2026-11-11-backlog-history.md).
-
 ### Claude Code end-to-end client probe
 
 - **Status**: blocked
