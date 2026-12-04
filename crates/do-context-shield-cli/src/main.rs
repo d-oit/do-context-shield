@@ -17,9 +17,35 @@ mod doctor;
 mod explain;
 mod file_commands;
 mod input;
+mod path_mode;
 mod pipeline;
 
+use cli::PathInputArgs;
+use input::{InputKind, LoadedFile};
 use pipeline::{build_pipeline, inspect_pipeline, vault_pipeline};
+
+/// The stdin payload, or the documents selected by `--path`.
+///
+/// # Errors
+///
+/// Returns an error when a `--path` root is unreadable, a walk bound is
+/// exceeded, or a document cannot be decoded as UTF-8 text.
+fn load_input_files(
+    paths: &PathInputArgs,
+) -> Result<(Vec<LoadedFile>, InputKind), Box<dyn std::error::Error>> {
+    match &paths.path {
+        Some(root) => {
+            let limits = input::WalkLimits {
+                max_depth: paths.max_depth,
+                max_files: paths.max_files,
+                max_file_bytes: paths.max_file_bytes,
+                extensions: input::normalize_extensions(&paths.ext),
+            };
+            input::load_path(root, &limits)
+        }
+        None => Ok((vec![input::stdin_file()?], InputKind::Stdin)),
+    }
+}
 
 /// Run one subcommand against the merged configuration.
 fn run_simple(command: Command, config: &config::Config) -> Result<(), Box<dyn std::error::Error>> {
@@ -70,10 +96,27 @@ fn run_sanitize(
         },
         config,
     );
+    let (files, kind) = load_input_files(&args.path_input)?;
+    if args.path_output.check {
+        // Check is detection-only: it must not open vault/audit state or build
+        // policy, transformer, and judge plugins that this path never invokes.
+        let pipeline = inspect_pipeline(&resolved)?;
+        return path_mode::check_files(&pipeline, &files);
+    }
     let mut pipeline = build_pipeline(&resolved)?;
-    let input = input::read_stdin()?;
-    let result = pipeline.sanitize(&scope, &input, &resolved.to_context())?;
-    print!("{}", result.text);
+    let context = resolved.to_context();
+    let destination = if args.path_output.in_place {
+        path_mode::Destination::InPlace
+    } else if let Some(output) = &args.path_output.output {
+        if kind == InputKind::Dir {
+            path_mode::Destination::Dir(output)
+        } else {
+            path_mode::Destination::File(output)
+        }
+    } else {
+        path_mode::Destination::Stdout
+    };
+    path_mode::sanitize_files(&mut pipeline, &scope, &context, &files, destination)?;
     if let Some(path) = &canary_key_file {
         let key = canary_key::read_canary_key(path)?;
         print!("\n{}\n", canary_marker(&key, &scope)?);
@@ -152,11 +195,14 @@ fn run_inspect(
     // `inspect` only runs the detector; the other stages are defaults so a
     // broken selection for them cannot fail the command.
     let pipeline = inspect_pipeline(&resolved)?;
-    let input = input::read_stdin()?;
-    let entities = pipeline.inspect(&input)?;
-    serde_json::to_writer_pretty(io::stdout(), &InspectOutput { entities })?;
-    println!();
-    Ok(())
+    let (files, kind) = load_input_files(&args.path_input)?;
+    if kind == InputKind::Stdin {
+        let entities = pipeline.inspect(&files[0].content)?;
+        serde_json::to_writer_pretty(io::stdout(), &InspectOutput { entities })?;
+        println!();
+        return Ok(());
+    }
+    path_mode::inspect_files(&pipeline, &files)
 }
 
 fn run_verify(args: VerifyArgs, config: &config::Config) -> Result<(), Box<dyn std::error::Error>> {
