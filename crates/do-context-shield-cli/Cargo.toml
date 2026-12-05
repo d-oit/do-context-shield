@@ -51,6 +51,7 @@ do-context-shield-policy-matrix.workspace = true
 do-context-shield-plugin-registry.workspace = true
 do-context-shield-vault-json.workspace = true
 do-context-shield-mcp-server.workspace = true
+rpassword = "7"
 
 [target.'cfg(windows)'.dependencies]
 windows-acl = "0.3"

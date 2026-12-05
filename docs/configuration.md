@@ -294,6 +294,32 @@ never on disk in the clear.
   Windows uses the effective access-token SID and passes a protected
   allow-list DACL to the initial `CREATE_NEW` operation; it verifies that DACL
   before writing key bytes.
+- **Passphrase mode (opt-in)**: `do-context-shield create-key --passphrase
+  --output <path>` derives the vault key from a passphrase with Argon2id
+  instead of storing raw key material. The file then holds public KDF
+  parameters only — format header (`DO-CONTEXT-SHIELD KDF KEY FILE V1`),
+  algorithm, a random 16-byte salt, and the cost parameters — never the
+  derived key and never the passphrase. The same restrictive permissions and
+  atomic publication apply. Cost parameters follow the OWASP Password Storage
+  Cheat Sheet Argon2id recommendation (`m=19456` KiB, `t=2`, `p=1`); measured
+  ~25 ms per derivation on a 2026 x86-64 laptop, once per command invocation.
+  Parsed files whose costs exceed `m=1 GiB`, `t=16`, or `p=8` are rejected
+  before derivation, so a tampered file cannot trigger an unbounded
+  allocation.
+- The passphrase reaches the process through
+  `DO_CONTEXT_SHIELD_VAULT_PASSPHRASE` at creation and at every use
+  (`create-key`, `sanitize`, `restore`, `encrypt-vault`, `mcp-stdio`). At
+  creation, when the variable is unset and stdin is a terminal, the command
+  prompts twice with echo disabled instead. A missing or empty variable
+  fails closed with a fixed message naming the variable; the passphrase is
+  never accepted as a CLI flag (it would leak through the process list and
+  shell history). An environment passphrase is visible to same-user
+  processes, like the key file it replaces; choose the raw-key mode when
+  that exposure is unacceptable.
+- `--vault-key-file <path>` accepts both formats: a file starting with the
+  KDF header is parsed (exact field names, exact order, unknown fields fail
+  closed), anything else must be 64 hex characters. Wrong passphrase
+  decryption fails with the same value-free error as a wrong raw key.
 - Existing key files, including files created by other tools, are validated
   but their permissions and ACLs are never changed. On Unix a key file must
   not be readable or writable by group or others. On Windows, broad allow

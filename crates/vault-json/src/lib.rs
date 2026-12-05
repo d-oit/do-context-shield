@@ -12,9 +12,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod encrypted;
+mod kdf;
 mod key_file;
 
 pub use encrypted::VaultKey;
+pub use kdf::{PASSPHRASE_ENV, create_kdf_key_file};
 pub use key_file::create_key_file;
 
 /// How vault state is stored on disk.
