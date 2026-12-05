@@ -13,6 +13,13 @@ The do-harness task runtime (`.do-harness/agent_state.db`, `do-harness task list
 - **Next action**: with approval, run one non-interactive turn calling `context.inspect` and `context.sanitize`, verify the reply contains only the sanitized placeholder, and update `docs/client-integration.md`.
 - **References**: [historical client-probe record](../docs/decisions/2026-11-11-client-e2e-status.md), `AGENTS.md`.
 
+### Homebrew tap activation
+
+- **Status**: blocked
+- **Blocker**: The initial formula is in public tap PR [#1](https://github.com/d-oit/homebrew-do-context-shield/pull/1), which is not yet merged. The `HOMEBREW_TAP_TOKEN` repository secret is also not configured, so release preflight will fail closed.
+- **Next action**: The maintainer merges tap PR #1 and adds a fine-grained token with Contents read/write limited to `d-oit/homebrew-do-context-shield` as `HOMEBREW_TAP_TOKEN` in `d-oit/do-context-shield`. The next ordinary release can then publish the formula. Do not re-run or overwrite existing v0.2.0 assets.
+- **References**: issue #231, [release contract](../docs/releasing.md), and tap PR #1.
+
 ## Residual risks
 
 ### Glued-only secret occurrences can evade detection
