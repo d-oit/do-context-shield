@@ -26,30 +26,45 @@ Claude Code / OpenCode / Codex / Gemini CLI / custom agent
 
 `do-context-shield` supports the following release distribution paths:
 
-1. **crates.io (Recommended for Rust users)**:
+1. **Prebuilt binaries via `cargo-binstall`**:
    ```bash
-   cargo install do-context-shield
+   cargo binstall --only-signed do-context-shield
    ```
-   Or pin a specific release version:
-   ```bash
-   cargo install do-context-shield --version 0.1.0
-   ```
-
-2. **GitHub Releases (Pre-compiled platform binaries)**:
-   Pre-built binary archives and `SHA256SUMS` checksums are published on the [GitHub Releases](https://github.com/d-oit/do-context-shield/releases) page for supported targets:
+   `cargo-binstall` verifies the minisign signature for each release archive.
+   The metadata is carried by the published CLI crate, so this applies to
+   releases published after the metadata change; existing crate versions are
+   immutable. Supported targets:
    - `x86_64-unknown-linux-gnu` (Linux x86_64)
    - `x86_64-apple-darwin` (macOS Intel)
    - `aarch64-apple-darwin` (macOS Apple Silicon)
    - `x86_64-pc-windows-msvc` (Windows x86_64)
 
-3. **Source Build**:
+2. **Homebrew (macOS)**:
+   After the initial formula PR is merged, install with:
+   ```bash
+   brew tap d-oit/do-context-shield
+   brew install do-context-shield
+   ```
+   The tap formula selects the macOS architecture and checks its archive
+   against the release's `SHA256SUMS`.
+
+3. **crates.io (source build)**:
+   ```bash
+   cargo install do-context-shield
+   ```
+
+4. **GitHub Releases (pre-compiled archives)**:
+   Download archives and `SHA256SUMS` from the
+   [GitHub Releases](https://github.com/d-oit/do-context-shield/releases) page.
+
+5. **Build from a checkout**:
    ```bash
    git clone https://github.com/d-oit/do-context-shield.git
    cd do-context-shield
    cargo install --path crates/do-context-shield-cli
    ```
 
-Note: Operating system package managers (e.g. Homebrew formula, apt repositories) are planned distribution channels and not yet active. See `docs/releasing.md` for the full release contract.
+See `docs/releasing.md` for release signing and tap publisher setup.
 
 ## First vertical slice
 

@@ -4,23 +4,37 @@ This document defines the release distribution contract, release verification ru
 
 ## Distribution Channels
 
-`do-context-shield` explicitly supports two primary release distribution paths:
+`do-context-shield` supports four release distribution paths:
 
 1. **crates.io**:
    - Source-based installation via `cargo install do-context-shield`.
    - All 18 workspace crates published bottom-up in topological dependency order.
    - Idempotent publish workflow skips already-published versions.
 
-2. **GitHub Release Binaries**:
-   - Pre-compiled executable archives attached to version tags (`v*.*.*`).
-   - Supported platform targets:
-     - `x86_64-unknown-linux-gnu`
-     - `x86_64-apple-darwin`
-     - `aarch64-apple-darwin`
-     - `x86_64-pc-windows-msvc`
-   - Every release includes a verified `SHA256SUMS` file.
+2. **cargo-binstall**:
+   - Prebuilt binaries for Linux x86_64, macOS Intel/Apple Silicon, and Windows x86_64.
+   - The published CLI crate carries the package URL/format metadata and the minisign public key.
+   - The release workflow signs each binary archive; `cargo-binstall --only-signed` rejects unsigned downloads.
+   - Existing crates.io versions are immutable; Binstall support starts with the first version published with this metadata.
 
-*Note: Operating system package managers (Homebrew, apt, etc.) are planned distribution channels and not currently active.*
+3. **GitHub Release binaries**:
+   - Pre-compiled executable archives attached to version tags (`v*.*.*`).
+   - Releases produced by the updated workflow include `SHA256SUMS` and detached minisign signatures (`<archive>.sig`).
+   - Supported targets: `x86_64-unknown-linux-gnu`, `x86_64-apple-darwin`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`.
+
+4. **Homebrew tap**:
+   - The initial formula for the existing release is proposed via PR; Homebrew installation is available after it is merged.
+   - Subsequent release tags generate the formula from `SHA256SUMS` and update the tap after publishing release assets.
+   - The formula installs the prebuilt binary and verifies its SHA-256 checksum.
+
+### Release publisher credentials
+
+The release workflow fails in preflight unless both repository Actions secrets are configured:
+
+- `BINSTALL_SIGNING_SECRET_KEY`: passwordless minisign private key. Its matching public key is committed in `crates/do-context-shield-cli/Cargo.toml`; the signing step verifies every generated signature before upload.
+- `HOMEBREW_TAP_TOKEN`: fine-grained token with Contents read/write access limited to `d-oit/homebrew-do-context-shield`. The workflow uses it only to check out and update the tap repository.
+
+Never print either secret. Rotate the signing key by changing the CLI crate's public key and the Actions secret together; old published crate versions retain their original verification key.
 
 ## Release Preflight Verification
 
@@ -162,7 +176,8 @@ Releases are boundary-gated and maintainer-reviewed:
    - Runs `check-release-preflight.sh v0.1.0`.
    - Compiles release binaries across supported platforms.
    - Executes `smoke-test-release.sh` against compiled binaries.
-   - Uploads binary archives and `SHA256SUMS` to GitHub Release.
+   - Generates `SHA256SUMS`, signs each archive with minisign, and verifies the signatures before uploading archives and `.sig` files.
+   - Generates the Homebrew formula from those checksums and updates the `d-oit/homebrew-do-context-shield` tap.
    - Publishes the crates bottom-up with `scripts/publish-crates.sh` using **crates.io trusted publishing**: the job requests `id-token: write`, exchanges the GitHub OIDC token with `rust-lang/crates-io-auth-action`, and passes the short-lived token to the script. No long-lived `CARGO_REGISTRY_TOKEN` secret is stored in the repository.
 
 ### Trusted publishing setup
