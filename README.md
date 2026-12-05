@@ -55,14 +55,14 @@ Note: Operating system package managers (e.g. Homebrew formula, apt repositories
 
 - Regex detector for email, phone, IBAN, IPv4/IPv6, SSN, credit-card and US bank-routing numbers, dates of birth, passports, driver's licenses, database connection URIs (`db_credential`: postgres, mysql, mongodb, redis, etc. with credentials), private-key blocks (PEM/OpenPGP/PKCS#8), AWS/Google/Slack/GitHub tokens (classic and fine-grained `github_pat_`), Stripe keys and webhook secrets, Hugging Face/PyPI/GitLab tokens, JWTs, `password=`/`Bearer` style secrets, and common API-key shapes. Structural candidates are validated before reporting: Luhn for cards, ABA for routing numbers, byte-bounded octets for IPv4, ISO 13616 mod-97 for IBAN.
 - Entropy detector (`--detector entropy`): scores Shannon entropy over candidate character runs and reports credential-shaped runs no known pattern matches as `generic_secret` (always redacted), with credential-keyword context heuristics suppressing false positives. Closes part of the glued-only-secret residual risk.
-- Decode detector (`--detector decode`): decode-then-detect against encoding evasion — single-level hex, Base64 (standard and URL-safe), and percent decodes of candidate runs are scanned by the wrapped regex detector, and findings map back to the original encoded span (OWASP LLM01:2026 encoding-evasion class).
+- Decode detector (`--detector decode`): scans selected candidate runs through the wrapped detector after one level of hex, Base64 (standard or URL-safe), or percent decoding, mapping findings back to the original encoded span. This can catch some encoded sensitive values; it does not detect prompt injection.
 - Process plugins: local executables implement detection, judging, policy, transformation, or storage over newline-delimited JSON. Select a capability with `--<capability> process`, pass its executable with `--<capability>-program`, and repeat `--<capability>-arg` for each literal argument; see `docs/process-plugin.md`.
 - Default policy: pseudonymize personal identifiers; redact secrets. An opt-in `matrix` policy (`--policy matrix`, config `[policy_matrix]`) adds jurisdiction-adequacy pair checks and purpose-conditional rules (`docs/configuration.md`); it is never the default, and secrets stay redacted under every rule.
 - Optional semantic judge (`--judge heuristics` or a local process judge) that labels candidates; secrets stay redacted regardless of judge output.
 - In-memory vault with session scoping, plus an opt-in JSON vault for cross-process workflows that can be encrypted at rest with a key file (`create-key` generates a restrictive key; `--vault-key-file` selects it; `encrypt-vault` migrates an existing plaintext vault). `create-key --passphrase` derives the key from a passphrase with Argon2id instead of storing raw key material — the file holds public KDF parameters only, and the passphrase is supplied through `DO_CONTEXT_SHIELD_VAULT_PASSPHRASE` (or an echo-disabled prompt at creation).
 - CLI over stdin/stdout.
 - MCP-style JSON-RPC stdio adapter with `context.sanitize`, `context.restore`, `context.inspect`, `context.forget`, and `context.verify` tools.
-- Output-side verification (`verify` CLI subcommand, `context.verify` MCP tool): scans agent or model output with the detector chain, reports kinds/spans/confidence without values, and fails closed on credential-category findings (`--fail-on secrets` default, `any`, `none`) — the OWASP LLM10 improper-output-handling complement to `sanitize`.
+- Output-side verification (`verify` CLI subcommand, `context.verify` MCP tool): scans agent or model output with the detector chain, reports kinds/spans/confidence without values, and fails closed on credential-category findings (`--fail-on secrets` default, `any`, `none`). This is a narrow, caller-enforced check relevant to [OWASP LLM05:2026 Improper Output Handling](docs/owasp-llm-2026.md), not general validation of model output or safe execution.
 - Agent skill instructions usable by coding clients that can execute shell tools.
 
 ## Architecture
@@ -136,6 +136,7 @@ This is a foundation, not a claim of complete DLP coverage. Name/entity detectio
 - **Complete detection.** The regex detector covers selected structured formats; semantic NER is model-dependent; free-form names and unknown formats can be missed.
 
 See the [threat model](docs/architecture.md#threat-model) for assets, trust boundaries, guarantees, and the safe deployment profiles (CLI, MCP stdio, encrypted JSON vault, audit logging, process plugins).
+See the [OWASP LLM Top 10 2026 mapping](docs/owasp-llm-2026.md) for a per-risk assessment of narrow controls and explicit gaps.
 
 ## License
 

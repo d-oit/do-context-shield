@@ -78,9 +78,10 @@ negatives, and never add real PII or usable credentials.
 
 # Adversarial red-team corpus
 
-`adversarial/v1.json` is the versioned, maintainer-authored adversarial
-corpus: synthetic attack-shaped samples per OWASP LLM01:2026 guidance, which
-recommends a standing adversarial test suite rather than a one-time audit.
+`adversarial/v1.json` is the versioned maintainer-authored corpus of synthetic
+attack-shaped sensitive-value cases. It tracks detection behavior over time,
+including selected encoding and obfuscation cases; it is not a prompt-injection
+or model/agent-behavior evaluation.
 The same license and synthetic-only provenance rules apply; credential-shaped
 values embed the marker word SYNTHETIC.
 

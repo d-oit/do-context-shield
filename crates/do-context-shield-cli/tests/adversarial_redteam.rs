@@ -1,6 +1,7 @@
-//! Adversarial red-team corpus: attack-shaped inputs, per-mode catch rates,
-//! and CI gates on the outcomes that are stable by design (OWASP LLM01:2026
-//! recommends a standing adversarial test suite, not a one-time audit).
+//! Adversarial detector corpus: synthetic sensitive-value patterns, per-mode
+//! catch rates, and CI gates on deterministic findings. It covers selected
+//! obfuscation cases; it does not evaluate prompt-injection defenses or model
+//! behavior.
 //!
 //! The corpus (`quality/adversarial/v1.json`) holds synthetic attack samples:
 //! split payloads, glued-only credentials, encoding evasion (Base64/hex/

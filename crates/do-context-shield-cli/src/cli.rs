@@ -50,7 +50,7 @@ pub(crate) enum Command {
     Inspect(InspectArgs),
     #[command(
         about = "Verify agent output from stdin and fail closed on secret findings",
-        long_about = "Verify agent or model output from stdin without exposing values.\n\nThe output-side complement to `sanitize` (OWASP LLM10 improper output handling): reports entity kinds, byte spans, and confidence only, never the matched text, and exits 1 when the configured `--fail-on` threshold is met (`secrets` by default, `any`, or `none`). Exits 0 only when the output verifies clean under the selected threshold.\n\nAuto-discovers `./do-context-shield.toml` or `$HOME/.config/do-context-shield/config.toml` unless `--config` pins an explicit file."
+        long_about = "Verify agent or model output from stdin without exposing values.\n\nA narrow sensitive-value check relevant to OWASP LLM05:2026 Improper Output Handling. Reports entity kinds, byte spans, and confidence only, never the matched text, and exits 1 when the configured `--fail-on` threshold is met (`secrets` by default, `any`, or `none`). This is not general output validation or execution safety.\n\nAuto-discovers `./do-context-shield.toml` or `$HOME/.config/do-context-shield/config.toml` unless `--config` pins an explicit file."
     )]
     Verify(VerifyArgs),
     #[command(

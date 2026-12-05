@@ -54,7 +54,7 @@ impl ToolName {
                 json!({"name":"context.forget","description":"Delete all locally stored placeholders for an explicit session. Requires `session`; there is no fallback scope.","inputSchema":{"type":"object","properties":{"session":{"type":"string"}},"required":["session"]}})
             }
             Self::Verify => {
-                json!({"name":"context.verify","description":"Verify agent or model output against the detector chain (kind, byte span, confidence; never the matched text) and fail closed when the configured fail_on threshold is met: `secrets` (default) fails on credential-category findings, `any` on any finding, `none` never fails. The output-side complement to context.sanitize (OWASP LLM10 improper output handling).","inputSchema":{"type":"object","properties":{"text":{"type":"string"},"fail_on":{"type":"string","enum":["secrets","any","none"],"default":"secrets"}},"required":["text"]}})
+                json!({"name":"context.verify","description":"Verify agent or model output against the detector chain (kind, byte span, confidence; never the matched text) and fail closed when the configured fail_on threshold is met: `secrets` (default) fails on credential-category findings, `any` on any finding, `none` never fails. A narrow sensitive-value check relevant to OWASP LLM05:2026 Improper Output Handling; it is not general output validation or execution safety.","inputSchema":{"type":"object","properties":{"text":{"type":"string"},"fail_on":{"type":"string","enum":["secrets","any","none"],"default":"secrets"}},"required":["text"]}})
             }
         };
         schema["annotations"] = match self {
