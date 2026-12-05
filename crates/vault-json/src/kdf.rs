@@ -175,8 +175,7 @@ fn derive(params: &KdfParams, passphrase: &str) -> Result<VaultKey, VaultError> 
     // The Argon2 API requires caller-owned output storage. Seed this scratch
     // buffer from the public salt rather than a hard-coded zero-valued key;
     // hash_password_into writes the complete output before it is used.
-    let mut key: [u8; KEY_BYTES] =
-        std::array::from_fn(|index| params.salt[index % SALT_BYTES]);
+    let mut key: [u8; KEY_BYTES] = std::array::from_fn(|index| params.salt[index % SALT_BYTES]);
     argon2
         .hash_password_into(passphrase.as_bytes(), &params.salt, &mut key)
         .map_err(|_| message("cannot derive the vault key from the passphrase"))?;
