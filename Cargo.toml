@@ -14,7 +14,7 @@ exclude = ["fuzz"]
 edition = "2024"
 rust-version = "1.88"
 license = "PolyForm-Noncommercial-1.0.0"
-version = "0.2.0"
+version = "0.3.0"
 authors = ["d-oit"]
 description = "Local privacy boundary for coding agents — detect, transform, and vault sensitive context on-device"
 homepage = "https://github.com/d-oit/do-context-shield"
@@ -61,22 +61,22 @@ toml = "0.8"
 # Intra-workspace crates. Versions are duplicated from [workspace.package]
 # so path dependencies carry an explicit requirement (cargo-deny bans
 # wildcards; publishing also requires it).
-do-context-shield-core = { path = "crates/privacy-core", version = "0.2.0" }
-do-context-shield-detector-regex = { path = "crates/detector-regex", version = "0.2.0" }
-do-context-shield-detector-entropy = { path = "crates/detector-entropy", version = "0.2.0" }
-do-context-shield-detector-decode = { path = "crates/detector-decode", version = "0.2.0" }
-do-context-shield-detector-gliner2 = { path = "crates/detector-gliner2", version = "0.2.0" }
-do-context-shield-detector-hybrid = { path = "crates/detector-hybrid", version = "0.2.0" }
-do-context-shield-judge-heuristics = { path = "crates/judge-heuristics", version = "0.2.0" }
-do-context-shield-mcp-server = { path = "crates/mcp-server", version = "0.2.0" }
-do-context-shield-plugin-api = { path = "crates/plugin-api", version = "0.2.0" }
-do-context-shield-audit-file = { path = "crates/audit-file", version = "0.2.0" }
-do-context-shield-plugin-process = { path = "crates/plugin-process", version = "0.2.0" }
-do-context-shield-plugin-registry = { path = "crates/plugin-registry", version = "0.2.0" }
-do-context-shield-policy-default = { path = "crates/policy-default", version = "0.2.0" }
-do-context-shield-policy-matrix = { path = "crates/policy-matrix", version = "0.2.0" }
-do-context-shield-transformer-generalize = { path = "crates/transformer-generalize", version = "0.2.0" }
-do-context-shield-transformer-mask = { path = "crates/transformer-mask", version = "0.2.0" }
-do-context-shield-transformer-pseudonymize = { path = "crates/transformer-pseudonymize", version = "0.2.0" }
-do-context-shield-vault-json = { path = "crates/vault-json", version = "0.2.0" }
-do-context-shield-vault-memory = { path = "crates/vault-memory", version = "0.2.0" }
+do-context-shield-core = { path = "crates/privacy-core", version = "0.3.0" }
+do-context-shield-detector-regex = { path = "crates/detector-regex", version = "0.3.0" }
+do-context-shield-detector-entropy = { path = "crates/detector-entropy", version = "0.3.0" }
+do-context-shield-detector-decode = { path = "crates/detector-decode", version = "0.3.0" }
+do-context-shield-detector-gliner2 = { path = "crates/detector-gliner2", version = "0.3.0" }
+do-context-shield-detector-hybrid = { path = "crates/detector-hybrid", version = "0.3.0" }
+do-context-shield-judge-heuristics = { path = "crates/judge-heuristics", version = "0.3.0" }
+do-context-shield-mcp-server = { path = "crates/mcp-server", version = "0.3.0" }
+do-context-shield-plugin-api = { path = "crates/plugin-api", version = "0.3.0" }
+do-context-shield-audit-file = { path = "crates/audit-file", version = "0.3.0" }
+do-context-shield-plugin-process = { path = "crates/plugin-process", version = "0.3.0" }
+do-context-shield-plugin-registry = { path = "crates/plugin-registry", version = "0.3.0" }
+do-context-shield-policy-default = { path = "crates/policy-default", version = "0.3.0" }
+do-context-shield-policy-matrix = { path = "crates/policy-matrix", version = "0.3.0" }
+do-context-shield-transformer-generalize = { path = "crates/transformer-generalize", version = "0.3.0" }
+do-context-shield-transformer-mask = { path = "crates/transformer-mask", version = "0.3.0" }
+do-context-shield-transformer-pseudonymize = { path = "crates/transformer-pseudonymize", version = "0.3.0" }
+do-context-shield-vault-json = { path = "crates/vault-json", version = "0.3.0" }
+do-context-shield-vault-memory = { path = "crates/vault-memory", version = "0.3.0" }
