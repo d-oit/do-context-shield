@@ -1,11 +1,10 @@
 # Adversarial red-team corpus evidence
 
-Standing adversarial evaluation per OWASP LLM01:2026 guidance: baseline a
-known attack corpus and track catch rates over time, as a regression gate on
-the detector stack rather than a one-time audit. The corpus and runner are
-described in [`quality/README.md`](../../quality/README.md#adversarial-red-team-corpus);
-this record tracks measured runs and triage. A catch rate is not proof of
-security, and an ungated miss is a documented residual, not an accepted risk.
+This record measures detector behavior on synthetic, attack-shaped sensitive-
+value cases, including selected encoding and obfuscation patterns. It does not
+evaluate prompt-injection defenses or model/agent behavior. The corpus and
+runner are described in [`quality/README.md`](../../quality/README.md#adversarial-red-team-corpus);
+this record tracks measured runs and triage. Catch rates do not prove security; an ungated miss is a documented residual, not an accepted risk.
 
 ## Run 1 — initial baseline (revision dcs-adversarial-v1)
 

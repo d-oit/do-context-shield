@@ -3,11 +3,10 @@
 //! mapping decoded findings back to the original encoded spans.
 //!
 //! The wrapped detector only reports values matching a known shape, so a
-//! credential that reaches the context already encoded (a Base64-wrapped AWS
-//! key, a hex-encoded email) passes through untouched — the encoding-evasion
-//! class OWASP LLM01:2026 and the prompt-injection prevention cheat sheet
-//! document. This wrapper closes that gap:
-//!
+//! credential that reaches the context already encoded can pass through
+//! untouched. This wrapper detects selected single-level encodings of known
+//! sensitive-value patterns; it does not interpret or neutralize instructions,
+//! prompt injection, or jailbreaks (see `docs/owasp-llm-2026.md`).
 //! 1. raw detections from the wrapped detector are authoritative and pass
 //!    through unchanged;
 //! 2. encoded candidate runs (hex, Base64 in the standard and URL-safe

@@ -2,11 +2,11 @@
 
 Decode-then-detect detector plugin for `do-context-shield`.
 
-OWASP LLM01:2026 and the OWASP prompt-injection prevention cheat sheet
-describe attackers wrapping payloads in alternate encodings (Base64, hex,
-URL-encoding) so pattern filters never see the sensitive value. The pattern
-detector reports only raw shapes, so a credential that reaches the context
-already encoded passes through untouched.
+Encoded sensitive values can evade raw-shape patterns. This wrapper applies
+the wrapped detector to selected candidate runs after one decode level (hex,
+Base64, or percent-encoding), then maps findings to the original span. It finds
+only sensitive-value patterns recognized by the wrapped detector; it does not
+detect or neutralize prompt injection, jailbreaks, or encoded instructions.
 
 This plugin is a detector *wrapper*: it runs the wrapped detector over the
 original input (authoritative spans), then finds encoded candidate runs,

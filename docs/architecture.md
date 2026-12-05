@@ -41,6 +41,9 @@ MCP and skill files are adapters, not a second agent runtime.
 
 Integrators should read this section before deploying any adapter. It states what
 the engine protects, from whom, and — just as importantly — what it does not.
+For a category-by-category assessment against the OWASP LLM Top 10 2026,
+see the [crosswalk](owasp-llm-2026.md); it distinguishes limited privacy
+controls from risks outside this product.
 
 ### Assets
 
