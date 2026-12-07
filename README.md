@@ -40,7 +40,7 @@ Claude Code / OpenCode / Codex / Gemini CLI / custom agent
    - `x86_64-pc-windows-msvc` (Windows x86_64)
 
 2. **Homebrew (macOS)**:
-   After the initial formula PR is merged, install with:
+   Install from the public tap:
    ```bash
    brew tap d-oit/do-context-shield
    brew install do-context-shield

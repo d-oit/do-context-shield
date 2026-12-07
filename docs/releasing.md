@@ -23,18 +23,18 @@ This document defines the release distribution contract, release verification ru
    - Supported targets: `x86_64-unknown-linux-gnu`, `x86_64-apple-darwin`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`.
 
 4. **Homebrew tap**:
-   - The initial formula for the existing release is proposed via PR; Homebrew installation is available after it is merged.
-   - Subsequent release tags generate the formula from `SHA256SUMS` and update the tap after publishing release assets.
+   - The public `d-oit/homebrew-do-context-shield` tap contains the formula; installation requires no credentials.
+   - A workflow in the tap repo checks the latest stable public release daily, or on manual dispatch, and opens or refreshes a formula-update PR using the tap repo's own `GITHUB_TOKEN`.
+   - The tap-side workflow reads the public release's `SHA256SUMS` and needs only `contents: write` and `pull-requests: write` in the tap repo; no cross-repository PAT or secret is required.
    - The formula installs the prebuilt binary and verifies its SHA-256 checksum.
 
 ### Release publisher credentials
 
-The release workflow fails in preflight unless both repository Actions secrets are configured:
+The source release workflow requires only the `BINSTALL_SIGNING_SECRET_KEY` repository Actions secret:
 
 - `BINSTALL_SIGNING_SECRET_KEY`: passwordless minisign private key. Its matching public key is committed in `crates/do-context-shield-cli/Cargo.toml`; the signing step verifies every generated signature before upload.
-- `HOMEBREW_TAP_TOKEN`: fine-grained token with Contents read/write access limited to `d-oit/homebrew-do-context-shield`. The workflow uses it only to check out and update the tap repository.
 
-Never print either secret. Rotate the signing key by changing the CLI crate's public key and the Actions secret together; old published crate versions retain their original verification key.
+Never print or log the signing secret. Rotate it by changing the CLI crate's public key and the Actions secret together; old published crate versions retain their original verification key.
 
 ## Release Preflight Verification
 
@@ -177,8 +177,9 @@ Releases are boundary-gated and maintainer-reviewed:
    - Compiles release binaries across supported platforms.
    - Executes `smoke-test-release.sh` against compiled binaries.
    - Generates `SHA256SUMS`, signs each archive with minisign, and verifies the signatures before uploading archives and `.sig` files.
-   - Generates the Homebrew formula from those checksums and updates the `d-oit/homebrew-do-context-shield` tap.
    - Publishes the crates bottom-up with `scripts/publish-crates.sh` using **crates.io trusted publishing**: the job requests `id-token: write`, exchanges the GitHub OIDC token with `rust-lang/crates-io-auth-action`, and passes the short-lived token to the script. No long-lived `CARGO_REGISTRY_TOKEN` secret is stored in the repository.
+
+Separately, the tap-side scheduled updater polls the latest public release and opens or refreshes a formula PR. Dispatch it manually after publication for an immediate update.
 
 ### Trusted publishing setup
 
