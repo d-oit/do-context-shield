@@ -173,6 +173,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The release bump now rewrites the detached fuzz workspace's
+  `do-context-shield-core` version pin (`fuzz/Cargo.toml`) alongside the root
+  and member manifests; a minor or major bump previously left `fuzz`
+  unresolvable against the rewritten workspace version. Also moved the fuzz
+  lock past the yanked serde 1.0.229 (1.0.230).
+
 - Updated `serde` past the yanked 1.0.229 release (1.0.230) and `serde_json` to
   the patched 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650), and dropped the
   now-unmatched RUSTSEC-2024-0436 advisory ignore that failed the dependency

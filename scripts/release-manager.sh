@@ -583,9 +583,12 @@ prepare_pins() {
     # Only keys shaped `do-context-shield-*` carrying an inline `version =` are
     # touched: a third-party requirement (`serde = { version = "1" }`) keeps its
     # version line. Member manifests are scanned with the same pattern so a pin
-    # that ever moves there is covered too; none exists today.
+    # that ever moves there is covered too. The detached fuzz workspace pins
+    # the core crate the same way (`../crates/privacy-core` with an inline
+    # `version =`), so it is scanned as well — omitting it left `fuzz`
+    # unresolvable after the 0.3.0 minor bump.
     local version="$1" file
-    for file in "$ROOT/Cargo.toml" "$ROOT"/crates/*/Cargo.toml; do
+    for file in "$ROOT/Cargo.toml" "$ROOT"/crates/*/Cargo.toml "$ROOT"/fuzz/Cargo.toml; do
         [ -f "$file" ] || continue
         substitute \
             "s/^\(do-context-shield-[a-z0-9-]* *= *{[^}]*version *= *\)\"[^\"]*\"/\1\"$version\"/" \
