@@ -599,8 +599,13 @@ prepare_pins() {
 prepare_lock() {
     # Workspace members are pins in Cargo.lock, and the release pipeline
     # publishes with --locked, so a bump that leaves the lock stale fails the
-    # tag preflight.
+    # tag preflight. The detached fuzz workspace has its own lock that the
+    # version pin rewrite (prepare_pins) makes stale the same way, and the
+    # fuzz CI job resolves it with --locked.
     (cd "$ROOT" && cargo metadata --format-version 1 >/dev/null)
+    if [ -f "$ROOT/fuzz/Cargo.toml" ]; then
+        (cd "$ROOT/fuzz" && cargo metadata --format-version 1 >/dev/null)
+    fi
 }
 
 cmd_prepare() {
@@ -698,8 +703,11 @@ cmd_e2e() {
         failures=$((failures + 1))
     fi
 
-    # (2) Exactly the managed surface, and nothing else, moved.
-    expected="$(printf '%s\n' Cargo.toml Cargo.lock | sort)"
+    # (2) Exactly the managed surface, and nothing else, moved. prepare_pins
+    # rewrites the version pins unconditionally, so the detached fuzz
+    # manifest moves with the root manifest and prepare_lock refreshes its
+    # lock the same way.
+    expected="$(printf '%s\n' Cargo.toml Cargo.lock fuzz/Cargo.toml fuzz/Cargo.lock | sort)"
     actual="$(git -C "$E2E_SCRATCH" diff --name-only | sort)"
     if [ "$actual" = "$expected" ]; then
         printf 'ok   e2e: prepare touched exactly the manifest and the lock\n'
