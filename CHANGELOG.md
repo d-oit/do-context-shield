@@ -173,6 +173,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Updated `serde` past the yanked 1.0.229 release (1.0.230) and `serde_json` to
+  the patched 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650), and dropped the
+  now-unmatched RUSTSEC-2024-0436 advisory ignore that failed the dependency
+  policy check.
+
 - Security-regression fallback fixtures keep their probe sentinel under the
   temporary repository's `.git` directory, so nested strict verification does
   not alter its untracked-input evidence.
