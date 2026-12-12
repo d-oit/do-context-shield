@@ -15,6 +15,7 @@
 #   scripts/publish-crates.sh --dry-run   # rehearse package surfaces and check status
 #   scripts/publish-crates.sh --needs-publish  # exit 0 when a version is missing
 #   scripts/publish-crates.sh --verify-published  # fail unless every ordered version is live
+#   scripts/publish-crates.sh --list-crates       # print the publish order, one crate per line
 #   scripts/publish-crates.sh             # uses the credentials from `cargo login`
 #   CARGO_REGISTRY_TOKEN=... scripts/publish-crates.sh  # explicit token
 set -euo pipefail
@@ -54,7 +55,15 @@ case "${1:-}" in
     --dry-run | --check) MODE="dry-run" ;;
     --needs-publish) MODE="needs-publish" ;;
     --verify-published) MODE="verify-published" ;;
+    --list-crates) MODE="list-crates" ;;
 esac
+
+# Emits the publish order so other scripts (the trusted-publisher setup) reuse
+# this list instead of carrying a drifting copy of it.
+if [ "$MODE" = "list-crates" ]; then
+    printf '%s\n' "${ORDER[@]}"
+    exit 0
+fi
 
 get_crate_version() {
     local crate="$1"
