@@ -9,8 +9,8 @@ The do-harness task runtime (`.do-harness/agent_state.db`, `do-harness task list
 ### Claude Code end-to-end client probe
 
 - **Status**: blocked
-- **Blocker**: the recorded Claude Code attempts produced no output or returned `401 Invalid Authentication`; further CLI invocation requires explicit human approval. Agents must not invoke it without that approval.
-- **Next action**: with approval, run one non-interactive turn calling `context.inspect` and `context.sanitize`, verify the reply contains only the sanitized placeholder, and update `docs/client-integration.md`.
+- **Blocker**: Earlier Claude Code attempts returned empty output or `401 Invalid Authentication`. A user-approved 2026-12-07 invocation with Claude Code 2.1.251 connected the strict local MCP server and exposed only `context.inspect`/`context.sanitize`, but the API returned `authentication_failed` (HTTP 403) on eight retries; no assistant or tool events occurred, and the process timed out with exit 124 after 90 seconds. Valid local Claude Code authentication is still required.
+- **Next action**: after authentication is working, obtain fresh explicit approval and run one synthetic non-interactive turn calling both tools; verify the reply is only the sanitized placeholder.
 - **References**: [historical client-probe record](../docs/decisions/2026-11-11-client-e2e-status.md), `AGENTS.md`.
 
 
