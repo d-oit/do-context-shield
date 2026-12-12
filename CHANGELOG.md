@@ -184,6 +184,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now-unmatched RUSTSEC-2024-0436 advisory ignore that failed the dependency
   policy check.
 
+- Added `scripts/setup-crates-io-trusted-publishers.sh`, an idempotent setup
+  for crates.io Trusted Publishing: it derives the crate list from
+  `publish-crates.sh --list-crates` and registers each crate's missing GitHub
+  publisher (`d-oit/do-context-shield`, `release.yml`, no environment) through
+  the crates.io API using the `cargo login` credentials, so a crate
+  bootstrap-published with a registry token is trusted for the next OIDC
+  release run.
+
 - Security-regression fallback fixtures keep their probe sentinel under the
   temporary repository's `.git` directory, so nested strict verification does
   not alter its untracked-input evidence.
