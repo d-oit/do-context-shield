@@ -206,7 +206,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-audit-file"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
  "fs2",
@@ -218,7 +218,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
  "hmac",
@@ -229,21 +229,21 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-detector-decode"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
 
 [[package]]
 name = "do-context-shield-detector-entropy"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
 
 [[package]]
 name = "do-context-shield-detector-gliner2"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
  "serde_json",
@@ -251,14 +251,14 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-detector-hybrid"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
 
 [[package]]
 name = "do-context-shield-detector-regex"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
  "regex",
@@ -283,14 +283,14 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-judge-heuristics"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
 
 [[package]]
 name = "do-context-shield-mcp-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-audit-file",
  "do-context-shield-core",
@@ -306,7 +306,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-plugin-api"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "getrandom 0.3.4",
  "serde",
@@ -315,7 +315,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-plugin-process"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
  "rustix",
@@ -326,7 +326,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-plugin-registry"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-audit-file",
  "do-context-shield-detector-decode",
@@ -349,14 +349,14 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-policy-default"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
 
 [[package]]
 name = "do-context-shield-policy-matrix"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
  "serde",
@@ -364,28 +364,28 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-transformer-generalize"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
 
 [[package]]
 name = "do-context-shield-transformer-mask"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
 
 [[package]]
 name = "do-context-shield-transformer-pseudonymize"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
 
 [[package]]
 name = "do-context-shield-vault-json"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -402,7 +402,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-vault-memory"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
