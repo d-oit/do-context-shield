@@ -4,6 +4,9 @@ use std::time::Duration;
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use do_context_shield_benchmarks::corpus::{pseudonymization_plan, standard_cases};
 use do_context_shield_benchmarks::metadata::print_header;
+use do_context_shield_detector_decode::DecodeDetector;
+use do_context_shield_detector_entropy::EntropyDetector;
+use do_context_shield_detector_extended::ExtendedDetector;
 use do_context_shield_detector_hybrid::HybridDetector;
 use do_context_shield_detector_regex::RegexDetector;
 use do_context_shield_plugin_api::{
@@ -21,6 +24,9 @@ fn regex_and_hybrid(c: &mut Criterion) {
     print_header("regex-and-hybrid-detection", &cases);
     let regex = RegexDetector;
     let hybrid = HybridDetector::new(Box::new(RegexDetector), Box::new(RegexDetector));
+    let extended = ExtendedDetector::new();
+    let decode = DecodeDetector::new(Box::new(RegexDetector));
+    let entropy = EntropyDetector;
     let mut group = c.benchmark_group("detection");
     for case in &cases {
         group.throughput(Throughput::Bytes(case.text.len() as u64));
@@ -40,6 +46,24 @@ fn regex_and_hybrid(c: &mut Criterion) {
                 });
             },
         );
+        group.bench_with_input(BenchmarkId::new("extended", case.name), case, |b, input| {
+            b.iter(|| match extended.detect(black_box(&input.text)) {
+                Ok(entities) => black_box(entities),
+                Err(error) => panic!("extended benchmark failed: {error}"),
+            });
+        });
+        group.bench_with_input(BenchmarkId::new("decode", case.name), case, |b, input| {
+            b.iter(|| match decode.detect(black_box(&input.text)) {
+                Ok(entities) => black_box(entities),
+                Err(error) => panic!("decode benchmark failed: {error}"),
+            });
+        });
+        group.bench_with_input(BenchmarkId::new("entropy", case.name), case, |b, input| {
+            b.iter(|| match entropy.detect(black_box(&input.text)) {
+                Ok(entities) => black_box(entities),
+                Err(error) => panic!("entropy benchmark failed: {error}"),
+            });
+        });
     }
     group.finish();
 }

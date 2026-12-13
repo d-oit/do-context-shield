@@ -13,12 +13,26 @@ or model contents.
 
 | Criterion group | Measurement |
 | --- | --- |
-| `detection` | Regex detection and real regex-primary/regex-secondary hybrid merge over small (about 4 KiB), medium (64 KiB), large (512 KiB), and bounded adversarial (about 64 KiB) inputs. The adversarial case contains repeated near-miss credential, IPv4, and checksum-shaped values. |
+| `detection` | Regex detection, the regex-primary/regex-secondary hybrid merge, the decode-with-regex wrapper, the entropy detector, and the `extended` preset that composes decode-with-regex with entropy, over small (about 4 KiB), medium (64 KiB), large (512 KiB), and bounded adversarial (about 64 KiB) inputs. The adversarial case contains repeated near-miss credential, IPv4, and checksum-shaped values. |
 | `policy-plan` | Default policy planning over the same synthetic entity counts. |
 | `transformation` | Pseudonymization with a persistent in-memory vault and irreversible masking over the same input sizes. |
 | `vault` | Repeated memory and local JSON vault get-or-insert and resolve operations on one synthetic mapping. The JSON vault uses a temporary directory that is removed after the benchmark process exits. |
 | `process-plugin-detect-clean` | One child process spawn plus the process plugin's NDJSON request/response and validation path over all four input sizes. The response is empty; the checked-in test fixture contains no sensitive data. This measures the complete `sh` + process-driver overhead, not an isolated syscall cost. |
 | `local-gliner2` (optional) | First-detect cold load, warm inference, and warm regex+GLiNER2 hybrid inference over all four input sizes, using the explicitly supplied local export and ONNX Runtime. |
+
+### Extended preset overhead (measured)
+
+On a 14-thread Linux x86_64 host running the suite under load (load average 26,
+rustc 1.88.0, corpus `synthetic-v1`), the medium (64 KiB) case measured
+`regex` 2.05–2.49 ms, `decode` 2.74–3.63 ms, `extended` 3.45–3.88 ms, and
+`entropy` 121–147 µs (Criterion estimates, 20 samples, 5 s measurement). The
+preset therefore costs roughly the decode pass plus the entropy pass plus the
+merge: about 10–25% over `decode` and about 1.6x `regex` at that size. The
+512 KiB case was measured on the same loaded host and its estimates overlapped
+across the modes, so it is not quoted as a ratio. Re-measure on an idle machine
+with the baseline workflow below before quoting a number, and record the host
+and load with it; no default-detector change is proposed from these
+measurements.
 
 Regex and hybrid are warmed by Criterion before measurement; regex's lazy
 pattern compilation is process-global and is intentionally not labeled a

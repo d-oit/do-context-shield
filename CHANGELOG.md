@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--detector extended` merges structured identifiers, their single-level
+  encoded forms, and high-entropy credential shapes in one pass (issue #263).
+  It runs decode-with-regex once and entropy once over the same text, then
+  merges both by a fixed precedence: secrets before personal data, a specific
+  secret kind before `generic_secret`, longer spans first, then position, then
+  kind. A partly overlapping lower-ranked span is split around the kept span,
+  so the whole sensitive region stays covered and a secret is never narrowed
+  into a restorable span; an exact tie keeps the specific secret kind. Either
+  component failing fails the call, and the default stays `regex`. The preset
+  raises the false-positive risk for generated identifiers. Also selectable as
+  `[plugins] detector = "extended"` and through the MCP detector field;
+  `doctor` reports it ready.
+
 - `--max-total-bytes` bounds the decoded text of one call for stdin and for
   every `sanitize`, `inspect` and `verify --path` document (issue #265). The
   walker reads at most the fixed binary probe plus the remaining budget and one

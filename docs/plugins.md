@@ -4,7 +4,7 @@ The core does not know which detector, judge, policy, transformer, or vault is u
 
 | Capability | Contract | Initial plugin | Future replacements |
 | --- | --- | --- | --- |
-| detection | `Detector` | regex, `detector-entropy` (high-entropy credential shapes), `detector-decode` (Base64/hex/percent decode-then-detect), `detector-gliner2` (local ONNX NER), `detector-hybrid` (regex + model), `plugin-process` (`detect`) | custom local NER, rules |
+| detection | `Detector` | regex, `detector-entropy` (high-entropy credential shapes), `detector-decode` (Base64/hex/percent decode-then-detect), `detector-extended` (decode-with-regex plus entropy in one pass), `detector-gliner2` (local ONNX NER), `detector-hybrid` (regex + model), `plugin-process` (`detect`) | custom local NER, rules |
 | judging | `SemanticJudge` | `judge-heuristics` (local rules), `plugin-process` (`judge`) | local model, hosted judge via process |
 | policy | `Policy` | default, matrix (opt-in jurisdiction adequacy + purpose mapping), `plugin-process` (`plan`) | project policy, enterprise DLP |
 | transformation | `Transformer` | pseudonymize, generalize, mask, `plugin-process` (`transform`) | redact, encrypt, format-preserving |
@@ -282,6 +282,21 @@ The hybrid fails closed when either half fails: a missing or unusable `model_dir
 ```bash
 printf 'Contact Jane Doe in Boston: 123-45-6789' |
   do-context-shield sanitize --session s1 --detector hybrid --model-dir models/gliner2-pii
+```
+
+### Extended detector preset (structured + encoded + entropy)
+
+`--detector extended` answers one question in one pass: what sensitive values does this text contain, including encoded forms and credentials in an unrecognized format? It runs the decode-with-regex detector **once** over the input (raw regex spans stay authoritative, and encoded runs are decoded a single level — no recursive decoding, no second raw scan) and the entropy detector once over the same original text, then merges both lists by a fixed precedence: secrets before personal data, a specific secret kind before `generic_secret`, longer spans first, then earlier position, then kind name.
+
+A lower-ranked candidate is split around the spans a higher-ranked one already claimed. The merged list therefore covers every byte of every candidate with no overlapping spans: an exact tie keeps the specific secret kind, an overlapping secret and personal span leaves no tail raw, and a secret region is never narrowed into a restorable span. The output does not depend on the order the two components run in. Either component failing fails the call closed — the preset never degrades to the half that works.
+
+It needs no model, runtime download, process plugin, or new configuration, and it is selectable from the CLI (`--detector extended`), the configuration file (`[plugins] detector = "extended"`), and the MCP server's detector field. `doctor` reports it ready without a probe. The documented residual-risk decision for glued-only secrets is unchanged, and the default stays `regex`.
+
+It also raises the false-positive risk for generated identifiers: the entropy half reports any high-entropy letter-and-digit run that passes its admission paths, so a random id can be reported as `generic_secret` and redacted. Note that this preset is not a substitute for the model stack — it adds no linguistic PII (names, addresses) beyond what the regex half already reports.
+
+```bash
+printf 'Mail jane@example.test, SSN 123-45-6789, token Zx9Qm2Lp7Rt4Vb8Nc3Hd6Kf1Ws5Yj0GaQeR7Tu2Io' |
+  do-context-shield inspect --detector extended
 ```
 
 ### Unsupported model families

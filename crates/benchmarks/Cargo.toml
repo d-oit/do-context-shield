@@ -21,6 +21,9 @@ gliner2 = ["dep:do-context-shield-detector-gliner2"]
 do-context-shield-plugin-api.workspace = true
 do-context-shield-detector-regex.workspace = true
 do-context-shield-detector-hybrid.workspace = true
+do-context-shield-detector-extended.workspace = true
+do-context-shield-detector-decode.workspace = true
+do-context-shield-detector-entropy.workspace = true
 do-context-shield-detector-gliner2 = { workspace = true, features = ["gliner2"], optional = true }
 do-context-shield-policy-default.workspace = true
 do-context-shield-transformer-pseudonymize.workspace = true
