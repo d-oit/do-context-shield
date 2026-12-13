@@ -1,5 +1,6 @@
 //! Shared input handling for one-shot commands: stdin or a bounded file/directory walk.
 
+use crate::cli::PathInputArgs;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -36,6 +37,47 @@ pub(crate) enum InputKind {
     File,
     /// A directory walk.
     Dir,
+}
+
+/// One walk result: decoded documents, structured skips, and the input shape.
+type WalkResult = (Vec<LoadedFile>, Vec<SkippedCandidate>, InputKind);
+
+/// One `--path` selection: the documents to process, the candidates the walker
+/// excluded, and the shape of the input.
+pub(crate) struct Selection {
+    /// Decoded documents in the walker's sorted order.
+    pub(crate) files: Vec<LoadedFile>,
+    /// Candidates excluded from the selected set (binary or oversized).
+    pub(crate) skipped: Vec<SkippedCandidate>,
+    /// The input shape, used to pick the output or report mode.
+    pub(crate) kind: InputKind,
+}
+
+/// A candidate the walker excluded from the selected set.
+pub(crate) struct SkippedCandidate {
+    /// How the candidate is named in reports.
+    pub(crate) display: String,
+    /// Why it was excluded; never the file's content.
+    pub(crate) reason: SkipReason,
+}
+
+/// Why the walker excluded a candidate from the selected set.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum SkipReason {
+    /// A NUL byte in the leading probe marks the file binary.
+    Binary,
+    /// Larger than the per-file byte cap.
+    Oversized,
+}
+
+impl SkipReason {
+    /// Stable report label, never a value or a size.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Binary => "binary",
+            Self::Oversized => "oversized",
+        }
+    }
 }
 
 /// Bounds and filters for a `--path` directory walk.
@@ -94,11 +136,42 @@ pub(crate) fn normalize_extensions(raw: &[String]) -> Option<Vec<String>> {
     }
 }
 
+/// The stdin payload, or the documents selected by `--path`.
+///
+/// # Errors
+///
+/// Returns an error when a `--path` root is unreadable, a walk bound is
+/// exceeded, or a document cannot be decoded as UTF-8 text.
+pub(crate) fn select(paths: &PathInputArgs) -> Result<Selection, Box<dyn std::error::Error>> {
+    match &paths.path {
+        Some(root) => {
+            let limits = WalkLimits {
+                max_depth: paths.max_depth,
+                max_files: paths.max_files,
+                max_file_bytes: paths.max_file_bytes,
+                extensions: normalize_extensions(&paths.ext),
+            };
+            let (files, skipped, kind) = load_path(root, &limits)?;
+            Ok(Selection {
+                files,
+                skipped,
+                kind,
+            })
+        }
+        None => Ok(Selection {
+            files: vec![stdin_file()?],
+            skipped: Vec::new(),
+            kind: InputKind::Stdin,
+        }),
+    }
+}
+
 /// Load one explicit file, or walk a directory under `limits`.
 ///
 /// A directory walk is deterministic (sorted paths), includes hidden files,
 /// and never follows symlinks. Binary and oversized files are skipped with a
-/// warning on stderr; undecodable content, a tree deeper than `max_depth`, or
+/// warning on stderr and returned as structured skips, so a caller can report
+/// incomplete coverage; undecodable content, a tree deeper than `max_depth`, or
 /// more than `max_files` matching files fail the call closed.
 ///
 /// # Errors
@@ -109,14 +182,19 @@ pub(crate) fn normalize_extensions(raw: &[String]) -> Option<Vec<String>> {
 pub(crate) fn load_path(
     root: &Path,
     limits: &WalkLimits,
-) -> Result<(Vec<LoadedFile>, InputKind), Box<dyn std::error::Error>> {
+) -> Result<WalkResult, Box<dyn std::error::Error>> {
     let metadata = fs::symlink_metadata(root)
         .map_err(|error| format!("cannot read {}: {error}", root.display()))?;
     if metadata.is_file() {
-        return Ok((vec![load_explicit_file(root, limits)?], InputKind::File));
+        return Ok((
+            vec![load_explicit_file(root, limits)?],
+            Vec::new(),
+            InputKind::File,
+        ));
     }
     if metadata.is_dir() {
-        return Ok((walk_directory(root, limits)?, InputKind::Dir));
+        let (files, skipped) = walk_directory(root, limits)?;
+        return Ok((files, skipped, InputKind::Dir));
     }
     Err(format!(
         "{} is neither a regular file nor a directory",
@@ -158,11 +236,11 @@ fn load_explicit_file(
 }
 
 /// Walk `root` in sorted order under `limits`, skipping binary and oversized
-/// files with a warning on stderr.
+/// files with a warning on stderr and a structured skip for the caller.
 fn walk_directory(
     root: &Path,
     limits: &WalkLimits,
-) -> Result<Vec<LoadedFile>, Box<dyn std::error::Error>> {
+) -> Result<(Vec<LoadedFile>, Vec<SkippedCandidate>), Box<dyn std::error::Error>> {
     let mut candidates = Vec::new();
     let mut stack = vec![(root.to_path_buf(), 0usize)];
     while let Some((dir, depth)) = stack.pop() {
@@ -207,6 +285,7 @@ fn walk_directory(
     }
     candidates.sort();
     let mut files = Vec::with_capacity(candidates.len());
+    let mut skipped = Vec::new();
     for path in candidates {
         // Kept native (not a display string): destination targets join it.
         let relative = path
@@ -227,11 +306,23 @@ fn walk_directory(
                 display,
                 content,
             }),
-            FileRead::Binary => eprintln!("skipped binary file: {display}"),
-            FileRead::Oversized { size } => eprintln!(
-                "skipped oversized file: {display} ({size} bytes > --max-file-bytes {})",
-                limits.max_file_bytes
-            ),
+            FileRead::Binary => {
+                eprintln!("skipped binary file: {display}");
+                skipped.push(SkippedCandidate {
+                    display,
+                    reason: SkipReason::Binary,
+                });
+            }
+            FileRead::Oversized { size } => {
+                eprintln!(
+                    "skipped oversized file: {display} ({size} bytes > --max-file-bytes {})",
+                    limits.max_file_bytes
+                );
+                skipped.push(SkippedCandidate {
+                    display,
+                    reason: SkipReason::Oversized,
+                });
+            }
         }
     }
     if files.is_empty() {
@@ -241,7 +332,7 @@ fn walk_directory(
         )
         .into());
     }
-    Ok(files)
+    Ok((files, skipped))
 }
 
 /// Read and classify one file under `limits`.
@@ -343,7 +434,7 @@ mod tests {
             std::fs::write(root.join(relative), "mail bob@example.com")
                 .unwrap_or_else(|error| panic!("write {relative}: {error}"));
         }
-        let (files, kind) =
+        let (files, _, kind) =
             load_path(&root, &limits(10, 4, 4096)).unwrap_or_else(|error| panic!("walk: {error}"));
         assert_eq!(kind, InputKind::Dir);
         let displays: Vec<&str> = files.iter().map(|file| file.display.as_str()).collect();
@@ -358,7 +449,7 @@ mod tests {
         std::fs::write(root.join("x.txt"), "text").unwrap_or_else(|error| panic!("write: {error}"));
         let error = match load_path(dir.path().join("deep").as_path(), &limits(10, 3, 4096)) {
             Err(error) => error.to_string(),
-            Ok((_, kind)) => panic!("expected a depth failure, walked {kind:?}"),
+            Ok((_, _, kind)) => panic!("expected a depth failure, walked {kind:?}"),
         };
         assert!(error.contains("--max-depth"), "{error}");
         std::fs::remove_dir_all(dir.path().join("deep"))
@@ -371,7 +462,7 @@ mod tests {
         }
         let error = match load_path(&root, &limits(2, 4, 4096)) {
             Err(error) => error.to_string(),
-            Ok((_, kind)) => panic!("expected a file-count failure, walked {kind:?}"),
+            Ok((_, _, kind)) => panic!("expected a file-count failure, walked {kind:?}"),
         };
         assert!(error.contains("--max-files"), "{error}");
     }
