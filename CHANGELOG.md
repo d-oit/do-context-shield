@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The detection-quality corpus scores the `extended` preset, `decode`, and
+  `entropy` on the same revision (`dcs-detector-quality-v2`, 23 cases): two
+  cases were added — a Base64-encoded credential and a standalone high-entropy
+  token — and are gated for the modes that must report them. Measured on this
+  corpus: `extended` precision 0.833 / recall 0.909 against `regex` 0.800 /
+  0.889 and `decode` 0.818 / 0.900; the two `phone` false positives and the
+  glued-only residual are shared, so the preset adds encoded and unlabelled
+  coverage without adding a false positive over `decode`. The report is in
+  `docs/test-evidence/extended-preset-quality.md`.
+
 - `--detector extended` merges structured identifiers, their single-level
   encoded forms, and high-entropy credential shapes in one pass (issue #263).
   It runs decode-with-regex once and entropy once over the same text, then

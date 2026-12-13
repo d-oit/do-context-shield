@@ -17,6 +17,9 @@ pub(super) use model_support::{ModelSetup, model_identity, optional_model_setup}
 #[serde(rename_all = "snake_case")]
 pub(super) enum Mode {
     Regex,
+    Decode,
+    Entropy,
+    Extended,
     Gliner2,
     Hybrid,
 }
@@ -140,6 +143,23 @@ pub(super) struct Report {
     false_positives: Vec<Finding>,
     pub(super) false_negatives: Vec<Finding>,
     pub(super) deterministic_gate_failures: Vec<String>,
+}
+
+impl Report {
+    /// Aggregate true-positive count.
+    pub(super) fn true_positives(&self) -> usize {
+        self.aggregate.true_positives
+    }
+
+    /// Aggregate false-positive count.
+    pub(super) fn false_positives(&self) -> usize {
+        self.aggregate.false_positives
+    }
+
+    /// Aggregate recall, or `None` when the corpus expects nothing.
+    pub(super) fn recall(&self) -> Option<f64> {
+        self.aggregate.recall
+    }
 }
 
 #[derive(Default)]
@@ -359,6 +379,36 @@ fn finding(case: &Case, span: Span) -> Finding {
         start_byte: span.start_byte,
         end_byte: span.end_byte,
         manual_review_priority: case.manual_review_priority.clone(),
+    }
+}
+
+/// Build the identity for the built-in extended preset.
+///
+/// The preset composes the built-in regex patterns (through the decode wrapper)
+/// with the entropy detector, so the pattern hash identifies it the same way.
+#[must_use]
+pub(super) fn extended_identity() -> DetectorIdentity {
+    DetectorIdentity {
+        mode: Mode::Extended,
+        ..regex_identity()
+    }
+}
+
+/// Build the identity for the built-in decode-with-regex detector.
+#[must_use]
+pub(super) fn decode_identity() -> DetectorIdentity {
+    DetectorIdentity {
+        mode: Mode::Decode,
+        ..regex_identity()
+    }
+}
+
+/// Build the identity for the built-in entropy detector.
+#[must_use]
+pub(super) fn entropy_identity() -> DetectorIdentity {
+    DetectorIdentity {
+        mode: Mode::Entropy,
+        ..regex_identity()
     }
 }
 

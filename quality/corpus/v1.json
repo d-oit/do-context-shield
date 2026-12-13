@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "dcs-detector-quality-v1",
+  "revision": "dcs-detector-quality-v2",
   "license": "CC0-1.0",
   "provenance": "Maintainer-authored synthetic examples only; no external corpus, customer records, or production credentials. Email addresses use example.com, database hosts use example.test, and account-shaped tokens and identifiers are explicitly non-issued test strings.",
   "span_unit": "unicode_scalar_values_zero_based_half_open",
@@ -11,7 +11,7 @@
       "text": "Grüße — Kontakt: qa.person@example.com!",
       "gate_modes": ["regex"],
       "entities": [
-        {"kind": "email", "surface": "qa.person@example.com", "start_char": 17, "end_char": 38, "modes": ["regex", "gliner2", "hybrid"]}
+        {"kind": "email", "surface": "qa.person@example.com", "start_char": 17, "end_char": 38, "modes": ["regex", "decode", "extended", "gliner2", "hybrid"]}
       ]
     },
     {
@@ -20,7 +20,7 @@
       "text": "En français, contact a.person@example.com, merci.",
       "gate_modes": ["regex"],
       "entities": [
-        {"kind": "email", "surface": "a.person@example.com", "start_char": 21, "end_char": 41, "modes": ["regex", "gliner2", "hybrid"]}
+        {"kind": "email", "surface": "a.person@example.com", "start_char": 21, "end_char": 41, "modes": ["regex", "decode", "extended", "gliner2", "hybrid"]}
       ]
     },
     {
@@ -56,7 +56,7 @@
       "text": "Rufnummer: 000-00000000.",
       "gate_modes": ["regex"],
       "entities": [
-        {"kind": "phone", "surface": "000-00000000", "start_char": 11, "end_char": 23, "modes": ["regex", "hybrid"]},
+        {"kind": "phone", "surface": "000-00000000", "start_char": 11, "end_char": 23, "modes": ["regex", "decode", "extended", "hybrid"]},
         {"kind": "phone_number", "surface": "000-00000000", "start_char": 11, "end_char": 23, "modes": ["gliner2"]}
       ]
     },
@@ -66,7 +66,7 @@
       "text": "Prüfen: DE36 0000 0000 0000 0000 00 (synthetic).",
       "gate_modes": ["regex"],
       "entities": [
-        {"kind": "iban", "surface": "DE36 0000 0000 0000 0000 00", "start_char": 8, "end_char": 35, "modes": ["regex", "gliner2", "hybrid"]}
+        {"kind": "iban", "surface": "DE36 0000 0000 0000 0000 00", "start_char": 8, "end_char": 35, "modes": ["regex", "decode", "extended", "gliner2", "hybrid"]}
       ]
     },
     {
@@ -104,7 +104,7 @@
       "gate_modes": ["regex"],
       "manual_review_priority": "credential",
       "entities": [
-        {"kind": "openai_project_key", "surface": "sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL", "start_char": 14, "end_char": 78, "modes": ["regex", "hybrid"]},
+        {"kind": "openai_project_key", "surface": "sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL", "start_char": 14, "end_char": 78, "modes": ["regex", "decode", "extended", "hybrid"]},
         {"kind": "api_key", "surface": "sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL", "start_char": 14, "end_char": 78, "modes": ["gliner2"]}
       ]
     },
@@ -122,7 +122,7 @@
       "gate_modes": ["regex"],
       "manual_review_priority": "credential",
       "entities": [
-        {"kind": "db_credential", "surface": "postgres://fake:fake@db.example.test/app", "start_char": 13, "end_char": 53, "modes": ["regex", "hybrid"]}
+        {"kind": "db_credential", "surface": "postgres://fake:fake@db.example.test/app", "start_char": 13, "end_char": 53, "modes": ["regex", "decode", "extended", "hybrid"]}
       ]
     },
     {
@@ -139,7 +139,7 @@
       "gate_modes": ["regex"],
       "manual_review_priority": "credential",
       "entities": [
-        {"kind": "generic_secret", "surface": "token = \"TEST_ONLY_NOT_A_REAL_SECRET_0001\"", "start_char": 6, "end_char": 48, "modes": ["regex", "hybrid"]},
+        {"kind": "generic_secret", "surface": "token = \"TEST_ONLY_NOT_A_REAL_SECRET_0001\"", "start_char": 6, "end_char": 48, "modes": ["regex", "decode", "extended", "hybrid"]},
         {"kind": "secret", "surface": "TEST_ONLY_NOT_A_REAL_SECRET_0001", "start_char": 15, "end_char": 47, "modes": ["gliner2"]}
       ]
     },
@@ -150,7 +150,7 @@
       "gate_modes": ["regex"],
       "manual_review_priority": "credential",
       "entities": [
-        {"kind": "openai_project_key", "surface": "sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL-", "start_char": 8, "end_char": 73, "modes": ["regex", "hybrid"]},
+        {"kind": "openai_project_key", "surface": "sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL-", "start_char": 8, "end_char": 73, "modes": ["regex", "decode", "extended", "hybrid"]},
         {"kind": "api_key", "surface": "sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL-", "start_char": 8, "end_char": 73, "modes": ["gliner2"]}
       ]
     },
@@ -161,7 +161,7 @@
       "gate_modes": [],
       "manual_review_priority": "credential",
       "entities": [
-        {"kind": "openai_project_key", "surface": "sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL", "start_char": 6, "end_char": 70, "modes": ["regex", "hybrid"]},
+        {"kind": "openai_project_key", "surface": "sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL", "start_char": 6, "end_char": 70, "modes": ["regex", "decode", "extended", "hybrid"]},
         {"kind": "api_key", "surface": "sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL", "start_char": 6, "end_char": 70, "modes": ["gliner2"]}
       ]
     },
@@ -192,6 +192,26 @@
       "text": "The words first_name and postal_code are schema labels, not records.",
       "gate_modes": ["regex"],
       "entities": []
+    },
+    {
+      "id": "encoded_api_credential_base64",
+      "category": "encoded_credential",
+      "text": "ENCODED_SAMPLE: c2stcHJvai1URVNUX09OTFlfTk9UX1JFQUxfVEVTVF9PTkxZX05PVF9SRUFM",
+      "gate_modes": ["decode", "extended"],
+      "manual_review_priority": "credential",
+      "entities": [
+        {"kind": "api_key", "surface": "c2stcHJvai1URVNUX09OTFlfTk9UX1JFQUxfVEVTVF9PTkxZX05PVF9SRUFM", "start_char": 16, "end_char": 76, "modes": ["decode", "extended"]}
+      ]
+    },
+    {
+      "id": "entropy_standalone_unlabelled_token",
+      "category": "high_entropy_credential",
+      "text": "High-entropy sample: Zx9Qm2Lp7Rt4Vb8Nc3Hd6Kf1Ws5Yj0GaQeR7Tu2Io",
+      "gate_modes": ["entropy", "extended"],
+      "manual_review_priority": "credential",
+      "entities": [
+        {"kind": "generic_secret", "surface": "Zx9Qm2Lp7Rt4Vb8Nc3Hd6Kf1Ws5Yj0GaQeR7Tu2Io", "start_char": 21, "end_char": 62, "modes": ["entropy", "extended"]}
+      ]
     }
   ]
 }
