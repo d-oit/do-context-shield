@@ -17,6 +17,10 @@ const STDIN_PATH: &str = "";
 pub(crate) struct LoadedFile {
     /// Real path; empty for the stdin payload.
     pub(crate) path: PathBuf,
+    /// Native path below the walk root; `None` for stdin and for an explicit
+    /// file. Destination targets join this to keep every byte of a name, which
+    /// a display string cannot guarantee.
+    pub(crate) relative: Option<PathBuf>,
     /// How the document is named in headers, reports, and errors.
     pub(crate) display: String,
     /// Decoded text content.
@@ -66,6 +70,7 @@ pub(crate) fn read_stdin() -> Result<String, Box<dyn std::error::Error>> {
 pub(crate) fn stdin_file() -> Result<LoadedFile, Box<dyn std::error::Error>> {
     Ok(LoadedFile {
         path: PathBuf::from(STDIN_PATH),
+        relative: None,
         display: STDIN_DISPLAY.to_owned(),
         content: read_stdin()?,
     })
@@ -137,6 +142,7 @@ fn load_explicit_file(
     match read_file(path, limits)? {
         FileRead::Text(content) => Ok(LoadedFile {
             path: path.to_path_buf(),
+            relative: None,
             display,
             content,
         }),
@@ -202,7 +208,11 @@ fn walk_directory(
     candidates.sort();
     let mut files = Vec::with_capacity(candidates.len());
     for path in candidates {
-        let relative = path.strip_prefix(root).unwrap_or(&path);
+        // Kept native (not a display string): destination targets join it.
+        let relative = path
+            .strip_prefix(root)
+            .unwrap_or(path.as_path())
+            .to_path_buf();
         // Reports and output headers use one platform-independent separator.
         // Joining components preserves literal backslashes in Unix filenames.
         let display = relative
@@ -213,6 +223,7 @@ fn walk_directory(
         match read_file(&path, limits)? {
             FileRead::Text(content) => files.push(LoadedFile {
                 path,
+                relative: Some(relative),
                 display,
                 content,
             }),

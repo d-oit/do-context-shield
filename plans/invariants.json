@@ -541,6 +541,12 @@
     "category": "workflow-rule"
   },
   {
+    "invariant": "`sanitize --path ... --output` resolves its complete destination plan before transforming any document: a destination that aliases an input file (same path, equivalent relative spelling, or hard link), overlaps the input tree, or maps two documents to one file fails before any write, and the diagnostic names `--in-place` for an intentional rewrite. Directory mirrors join the native relative path, never the lossy display string. Each committed file is staged beside its target, flushed, synced, and renamed into place, so a failed write leaves the previous target intact with no staged file left behind, and an `--in-place` rewrite preserves the source's permissions",
+    "rationale": "A destination branch that accepted the input path itself let a plain `--output` silently replace the source, and a direct truncating write left a half-written file on failure; building mirror targets from a lossy display string also collapsed distinct non-UTF-8 names onto one target (issue #259)",
+    "sensor": "cargo test -p do-context-shield --test cli_path_destination (output_alias_of_the_source_is_rejected, output_directory_overlapping_the_input_tree_is_rejected, hard_link_destination_is_rejected, distinct_native_names_mirror_separately, failed_write_keeps_the_previous_target_and_no_staged_file, in_place_rewrite_preserves_restrictive_permissions) + --test cli_path_mode + --test cli_path_edge_cases",
+    "category": "security-contract"
+  },
+  {
     "invariant": "The opt-in `--check-registry` release preflight verifies every package/version in `scripts/publish-crates.sh` ORDER against crates.io and fails for missing versions, network/API errors, or mismatched responses; the default preflight makes no registry requests",
     "rationale": "The publish rehearsal intentionally treats unpublished versions as ready to publish and is not a completeness proof. An explicit registry check makes existing release coverage verifiable without triggering publication or changing release assets.",
     "sensor": "python3 tests/test_crates_io_versions.py and release-preflight sensor (scripts/check-release-preflight.sh --check-registry)",
