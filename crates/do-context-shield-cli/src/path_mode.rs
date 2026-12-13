@@ -1,6 +1,7 @@
 //! Execution modes over loaded documents: sanitize to a destination, per-file
 //! inspect reports, and value-free check reports.
 
+use crate::destination::{self, Target};
 use crate::input::LoadedFile;
 use do_context_shield_core::{EntitySummary, PrivacyPipeline};
 use do_context_shield_plugin_api::{ProcessingContext, ScopeId};
@@ -10,19 +11,8 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
-/// Where sanitized content is written.
-#[derive(Clone, Copy)]
-pub(crate) enum Destination<'a> {
-    /// stdout; multiple documents are framed with path headers.
-    Stdout,
-    /// One target file for an explicit file input.
-    File(&'a Path),
-    /// A target directory for a directory input; each document lands at
-    /// `<target>/<relative path>`.
-    Dir(&'a Path),
-    /// Rewrite each input file with its sanitized content.
-    InPlace,
-}
+// Re-exported so the dispatcher names one destination type.
+pub(crate) use crate::destination::Destination;
 
 /// Header prefix framing one document's sanitized content on stdout.
 const HEADER_PREFIX: &str = "### do-context-shield: ";
@@ -56,22 +46,29 @@ struct InspectReport {
 
 /// Sanitize every document in one session scope, writing per `destination`.
 ///
-/// Documents are processed in their loaded (sorted) order, so repeated values
-/// across files mint one shared placeholder per session. A failing document
-/// aborts the run with a non-zero exit; already written documents hold
-/// sanitized content only, and unwritten sources stay untouched.
+/// The complete destination plan is resolved before the first document is
+/// transformed, so a destination that aliases a source, overlaps the input
+/// tree, or duplicates another target fails while every file is still intact.
+/// Documents are then processed in their loaded (sorted) order, so repeated
+/// values across files mint one shared placeholder per session. Each document
+/// commits atomically (staged next to its target, then renamed). A failing
+/// document aborts the run with a non-zero exit: documents already committed
+/// hold sanitized content only, and later sources stay untouched.
 ///
 /// # Errors
 ///
-/// Returns an error when the pipeline fails for any document (prefixed with
-/// that document's display path), or when a destination cannot be written.
+/// Returns an error when the destination plan is rejected, when the pipeline
+/// fails for any document (prefixed with that document's display path), or
+/// when a target cannot be written.
 pub(crate) fn sanitize_files(
     pipeline: &mut PrivacyPipeline,
     scope: &ScopeId,
     context: &ProcessingContext,
     files: &[LoadedFile],
     destination: Destination<'_>,
+    source_root: Option<&Path>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let targets = destination::plan(files, destination, source_root)?;
     if let Destination::Dir(root) = destination {
         fs::create_dir_all(root).map_err(|error| {
             format!("cannot create output directory {}: {error}", root.display())
@@ -79,12 +76,12 @@ pub(crate) fn sanitize_files(
     }
     let multi = files.len() > 1;
     let mut stdout = io::stdout();
-    for (index, file) in files.iter().enumerate() {
+    for (index, (file, target)) in files.iter().zip(&targets).enumerate() {
         let result = pipeline
             .sanitize(scope, &file.content, context)
             .map_err(|error| format!("{}: {error}", file.display))?;
-        match destination {
-            Destination::Stdout => {
+        match target {
+            Target::Stdout => {
                 if multi {
                     if index > 0 {
                         writeln!(stdout)?;
@@ -94,22 +91,13 @@ pub(crate) fn sanitize_files(
                 write!(stdout, "{}", result.text)?;
                 stdout.flush()?;
             }
-            Destination::InPlace => {
-                fs::write(&file.path, &result.text)
-                    .map_err(|error| format!("cannot rewrite {}: {error}", file.path.display()))?;
-            }
-            Destination::File(target) => {
-                fs::write(target, &result.text)
-                    .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
-            }
-            Destination::Dir(root) => {
-                let target = root.join(&file.display);
+            Target::InPlace => destination::commit(&file.path, &result.text)?,
+            Target::File(target) => {
                 if let Some(parent) = target.parent() {
                     fs::create_dir_all(parent)
                         .map_err(|error| format!("cannot create {}: {error}", parent.display()))?;
                 }
-                fs::write(&target, &result.text)
-                    .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
+                destination::commit(target, &result.text)?;
             }
         }
     }

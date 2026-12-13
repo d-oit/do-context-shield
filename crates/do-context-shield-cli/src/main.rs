@@ -13,6 +13,7 @@ use std::io::{self, Write};
 mod canary_key;
 mod cli;
 mod config;
+mod destination;
 mod doctor;
 mod explain;
 mod file_commands;
@@ -116,7 +117,20 @@ fn run_sanitize(
     } else {
         path_mode::Destination::Stdout
     };
-    path_mode::sanitize_files(&mut pipeline, &scope, &context, &files, destination)?;
+    // A directory walk carries its root so the destination plan can reject a
+    // destination that overlaps the tree it is reading (issue #259).
+    let source_root = match kind {
+        InputKind::Dir => args.path_input.path.as_deref(),
+        InputKind::Stdin | InputKind::File => None,
+    };
+    path_mode::sanitize_files(
+        &mut pipeline,
+        &scope,
+        &context,
+        &files,
+        destination,
+        source_root,
+    )?;
     if let Some(path) = &canary_key_file {
         let key = canary_key::read_canary_key(path)?;
         print!("\n{}\n", canary_marker(&key, &scope)?);

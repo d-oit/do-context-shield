@@ -173,6 +173,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `sanitize --path ... --output` can no longer overwrite its own source
+  (issue #259). The complete destination plan is now resolved before the first
+  document is transformed: a destination that aliases an input file (same path,
+  equivalent relative spelling, or hard link), overlaps the input tree, or maps
+  two documents to one file fails with a diagnostic pointing at `--in-place`,
+  and no file has changed yet. Directory mirrors join the native relative path
+  instead of the lossy display string, so distinct non-UTF-8 names no longer
+  collapse into one target. Each commit is staged beside its target, flushed,
+  synced, and renamed into place: a failed write leaves the previous file
+  intact, leaves no partial content or temporary file, and an `--in-place`
+  rewrite keeps a restrictive mode.
+
 - The release bump now rewrites the detached fuzz workspace's
   `do-context-shield-core` version pin (`fuzz/Cargo.toml`) alongside the root
   and member manifests; a minor or major bump previously left `fuzz`
