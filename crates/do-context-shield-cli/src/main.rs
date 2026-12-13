@@ -4,11 +4,13 @@ use clap::Parser;
 use cli::{
     Cli, Command, ConfigArgs, ContextArgs, DetectorSelection, ForgetArgs, InspectArgs,
     InspectOutput, McpArgs, PipelineSelection, RestoreArgs, SanitizeArgs, VaultArgs,
-    VaultSelection, VerifyArgs, VerifyOutput,
+    VaultSelection,
 };
 use do_context_shield_core::canary::{canary_marker, verify_canary};
 use do_context_shield_plugin_api::ScopeId;
 use std::io::{self, Write};
+use std::path::Path;
+use std::process::ExitCode;
 
 mod canary_key;
 mod cli;
@@ -20,10 +22,13 @@ mod file_commands;
 mod input;
 mod path_mode;
 mod pipeline;
+mod status;
+mod verify;
 
 use cli::PathInputArgs;
 use input::{InputKind, LoadedFile};
 use pipeline::{build_pipeline, inspect_pipeline, vault_pipeline};
+use status::{ExitStatus, Failure};
 
 /// The stdin payload, or the documents selected by `--path`.
 ///
@@ -49,12 +54,17 @@ fn load_input_files(
 }
 
 /// Run one subcommand against the merged configuration.
-fn run_simple(command: Command, config: &config::Config) -> Result<(), Box<dyn std::error::Error>> {
+///
+/// # Errors
+///
+/// Returns the failing command's error together with the status it reports;
+/// every command except `verify` reports the established status 1.
+fn run_simple(command: Command, config: &config::Config) -> Result<ExitStatus, Failure> {
     match command {
         Command::Sanitize(args) => run_sanitize(args, config)?,
         Command::Restore(args) => run_restore(args, config)?,
         Command::Inspect(args) => run_inspect(args, config)?,
-        Command::Verify(args) => run_verify(args, config)?,
+        Command::Verify(args) => return verify::run(args, config),
         Command::ExplainPolicy(args) => explain::run(args, config)?,
         Command::Forget(args) => run_forget(args, config)?,
         Command::McpStdio(args) => run_mcp(args, config)?,
@@ -65,8 +75,8 @@ fn run_simple(command: Command, config: &config::Config) -> Result<(), Box<dyn s
         Command::VerifyCanary(args) => run_verify_canary(&args)?,
         Command::VerifyAudit(args) => file_commands::verify_audit(&args)?,
     }
-    io::stdout().flush()?;
-    Ok(())
+    io::stdout().flush().map_err(Failure::failed)?;
+    Ok(ExitStatus::Clean)
 }
 
 fn run_sanitize(
@@ -219,53 +229,6 @@ fn run_inspect(
     path_mode::inspect_files(&pipeline, &files)
 }
 
-fn run_verify(args: VerifyArgs, config: &config::Config) -> Result<(), Box<dyn std::error::Error>> {
-    let resolved = config::resolve(
-        &config::CliSelection {
-            detector: args.detector,
-            pipeline: PipelineSelection::default(),
-            vault: VaultSelection::default(),
-            vault_file: None,
-            vault_key_file: None,
-            audit_file: None,
-            audit_max_records: None,
-            audit_max_bytes: None,
-            vault_ttl_seconds: None,
-            context: ContextArgs::default(),
-            process: args.process,
-        },
-        config,
-    );
-    // `verify` runs the detector chain only, exactly like `inspect`: no
-    // transformation, no vault state, and no values in the report.
-    let pipeline = inspect_pipeline(&resolved)?;
-    let input = input::read_stdin()?;
-    let entities = pipeline.inspect(&input)?;
-    let secrets_present = entities
-        .iter()
-        .any(|entity| do_context_shield_plugin_api::is_secret_kind(&entity.kind));
-    let failed = match args.fail_on.as_str() {
-        "any" => !entities.is_empty(),
-        "none" => false,
-        _ => secrets_present,
-    };
-    serde_json::to_writer_pretty(
-        io::stdout(),
-        &VerifyOutput {
-            entities,
-            secrets_present,
-            fail_on: args.fail_on.clone(),
-            failed,
-        },
-    )?;
-    println!();
-    io::stdout().flush()?;
-    if failed {
-        std::process::exit(1);
-    }
-    Ok(())
-}
-
 fn run_forget(args: ForgetArgs, config: &config::Config) -> Result<(), Box<dyn std::error::Error>> {
     let VaultArgs {
         session,
@@ -372,26 +335,67 @@ fn run_config(args: ConfigArgs, config: &config::Config) -> Result<(), Box<dyn s
     Ok(())
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> ExitCode {
     let cli = Cli::parse();
-    if let Some(process) = cli.command.process_args() {
-        process.validate()?;
-    }
     let explicit_config = cli.config;
-    match cli.command {
-        Command::CreateKey(args) => file_commands::create_key(&args),
-        command => {
-            // `mcp-stdio` runs with the client's project as its working
-            // directory, so an ambient file there must not configure it.
-            // Key creation is configuration-independent and never discovers
-            // or reads a project config file.
-            let config = if matches!(&command, Command::McpStdio(_)) {
-                config::load_explicit(explicit_config.as_deref())?
-            } else {
-                config::load(explicit_config.as_deref())?
-            };
-            config::validate(&config)?;
-            run_simple(command, &config)
+    let is_verify = matches!(cli.command, Command::Verify(_));
+    // A malformed process-plugin selection is an invocation error on every
+    // command; `verify` reports it as 2 rather than a generic failure.
+    if let Some(process) = cli.command.process_args() {
+        if let Err(error) = process.validate() {
+            return report(error, invocation_status(is_verify));
         }
+    }
+    match cli.command {
+        // Key creation is configuration-independent and never discovers or
+        // reads a project config file.
+        Command::CreateKey(args) => finish(file_commands::create_key(&args)),
+        command => run_configured(command, explicit_config.as_deref(), is_verify),
+    }
+}
+
+/// Load and validate the configuration, then run one command.
+fn run_configured(command: Command, explicit_config: Option<&Path>, is_verify: bool) -> ExitCode {
+    // `mcp-stdio` runs with the client's project as its working directory, so
+    // an ambient file there must not configure it.
+    let loaded = if matches!(&command, Command::McpStdio(_)) {
+        config::load_explicit(explicit_config)
+    } else {
+        config::load(explicit_config)
+    };
+    let config = match loaded.and_then(|config| {
+        config::validate(&config)?;
+        Ok(config)
+    }) {
+        Ok(config) => config,
+        Err(error) => return report(error, invocation_status(is_verify)),
+    };
+    match run_simple(command, &config) {
+        Ok(status) => ExitCode::from(status.code()),
+        Err(failure) => report(failure.error, failure.status),
+    }
+}
+
+/// Print one diagnostic and return the status it reports.
+fn report(error: impl std::fmt::Display, status: ExitStatus) -> ExitCode {
+    eprintln!("error: {error}");
+    ExitCode::from(status.code())
+}
+
+/// A configuration or invocation error: 2 for `verify`, the established 1
+/// for every other command.
+fn invocation_status(is_verify: bool) -> ExitStatus {
+    if is_verify {
+        ExitStatus::InvalidInvocation
+    } else {
+        ExitStatus::Failed
+    }
+}
+
+/// `create-key`'s status: 0 on success, the established 1 on failure.
+fn finish(result: Result<(), Box<dyn std::error::Error>>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => report(error, ExitStatus::Failed),
     }
 }
