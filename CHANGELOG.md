@@ -173,6 +173,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `verify` now reports a status a CI job can read without guessing (issue
+  #260). A completed scan below the threshold exits 0 (including `--fail-on
+  none`), a scan that meets the threshold exits 1, an invalid invocation or
+  configuration exits 2, and a scan or report that cannot complete (invalid
+  UTF-8, an unavailable detector, an unwritable report) exits 3. Previously a
+  finding and every failure shared status 1, and the `none` help implied
+  unconditional success. The success report keeps its fields, and the status
+  is documented in `verify --help`, `README.md`, and `docs/client-integration.md`;
+  the MCP `context.verify` tool keeps its `isError` semantics.
+
 - `sanitize --path ... --output` can no longer overwrite its own source
   (issue #259). The complete destination plan is now resolved before the first
   document is transformed: a destination that aliases an input file (same path,

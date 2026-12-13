@@ -50,7 +50,7 @@ pub(crate) enum Command {
     Inspect(InspectArgs),
     #[command(
         about = "Verify agent output from stdin and fail closed on secret findings",
-        long_about = "Verify agent or model output from stdin without exposing values.\n\nA narrow sensitive-value check relevant to OWASP LLM05:2026 Improper Output Handling. Reports entity kinds, byte spans, and confidence only, never the matched text, and exits 1 when the configured `--fail-on` threshold is met (`secrets` by default, `any`, or `none`). This is not general output validation or execution safety.\n\nAuto-discovers `./do-context-shield.toml` or `$HOME/.config/do-context-shield/config.toml` unless `--config` pins an explicit file."
+        long_about = "Verify agent or model output from stdin without exposing values.\n\nA narrow sensitive-value check relevant to OWASP LLM05:2026 Improper Output Handling. Reports entity kinds, byte spans, and confidence only, never the matched text, and applies the configured `--fail-on` threshold (`secrets` by default, `any`, or `none`).\n\nExit status: 0 when the scan completes below the threshold (including `--fail-on none`), 1 when the scan completes and meets the threshold, 2 for an invalid invocation or configuration, and 3 when the scan or its report could not complete. A report is written whenever the scan completes, so status 0 never means a skipped or failed scan. This is not general output validation or execution safety.\n\nAuto-discovers `./do-context-shield.toml` or `$HOME/.config/do-context-shield/config.toml` unless `--config` pins an explicit file."
     )]
     Verify(VerifyArgs),
     #[command(
@@ -186,7 +186,8 @@ pub(crate) struct VerifyArgs {
     #[command(flatten)]
     pub(crate) process: ProcessArgs,
     /// Findings that fail the gate: `secrets` (credential-category kinds,
-    /// the default), `any` (any finding), or `none` (report only, always exit 0).
+    /// the default), `any` (any finding), or `none` (report only; exits 0 only
+    /// when the scan itself completes).
     #[arg(long, value_parser = ["secrets", "any", "none"], default_value = "secrets")]
     pub(crate) fail_on: String,
 }
@@ -457,6 +458,7 @@ pub(crate) struct VerifyOutput {
     pub(crate) secrets_present: bool,
     /// The selected gate: `secrets`, `any`, or `none`.
     pub(crate) fail_on: String,
-    /// Whether the gate failed; the process exits 1 when true.
+    /// Whether the gate failed; the process exits 1 when true and the scan
+    /// completed.
     pub(crate) failed: bool,
 }
