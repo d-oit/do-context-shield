@@ -31,6 +31,8 @@ ORDER=(
     do-context-shield-detector-regex
     # dev-dependency on detector-regex keeps decode after it
     do-context-shield-detector-decode
+    # depends on decode, entropy, and regex
+    do-context-shield-detector-extended
     do-context-shield-judge-heuristics
     do-context-shield-policy-default
     do-context-shield-policy-matrix

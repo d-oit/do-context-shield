@@ -55,6 +55,10 @@ fn doctor_report(resolved: &config::Resolved) -> DoctorReport {
             detector,
             "built-in decode detector; regex over the raw input plus single-level hex/Base64/percent decodes",
         ),
+        "extended" => ready_report(
+            detector,
+            "built-in extended detector; regex over the raw input, its single-level hex/Base64/percent decodes, and high-entropy credential shapes in one pass",
+        ),
         "process" => {
             let configured = resolved
                 .detector_process
@@ -119,7 +123,7 @@ fn doctor_report(resolved: &config::Resolved) -> DoctorReport {
             detector: other.to_owned(),
             available: false,
             reason_code: "unknown_detector",
-            guidance: "expected `regex`, `entropy`, `decode`, `gliner2`, `hybrid`, or `process`"
+            guidance: "expected `regex`, `entropy`, `decode`, `extended`, `gliner2`, `hybrid`, or `process`"
                 .to_owned(),
             layout: None,
             max_tokens: None,

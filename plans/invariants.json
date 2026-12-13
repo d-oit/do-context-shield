@@ -234,6 +234,12 @@
     "category": "architecture-constraint"
   },
   {
+    "invariant": "The `extended` preset merges decode-with-regex and entropy spans by fixed precedence: secrets before personal data, a specific secret kind before `generic_secret`, then longer span, position and kind; a lower-ranked span is split around the kept one, so every candidate byte stays covered and an exact tie keeps the specific secret kind",
+    "rationale": "Making the preset an opt-in composition is only safe if overlapping spans cannot leave part of a sensitive region raw or turn a secret into a pseudonymizable span; precedence and whole-region coverage are executable guarantees, and the merge must not depend on which component ran first",
+    "sensor": "cargo test -p do-context-shield-detector-extended (specific_secret_kind_keeps_an_exact_tie, partial_overlap_covers_the_whole_region, secret_is_never_dropped_for_a_longer_personal_span, output_is_independent_of_component_order)",
+    "category": "security-contract"
+  },
+  {
     "invariant": "The GLiNER2 backend loads ONNX Runtime dynamically and needs a runtime matching the ort release it was built against (1.28.x for ort 2.0.0-rc.13, supplied via ORT_DYLIB_PATH or the loader path)",
     "rationale": "ort is built with load-dynamic, so a missing or mismatched runtime fails at engine load; the version pin plus the official archive command is what users need to bring the model backend up",
     "sensor": "docs/plugins.md runtime note (pinned 1.28.x / ort 2.0.0-rc.13, verified 2026-09-20 with the fp16_v2 export) + GitHub CI: the Linux `Test` job fetches the pinned 1.28.0 archive, caches it, exports ORT_DYLIB_PATH and sets DO_HARNESS_REQUIRE_ORT=1 (so the runtime-backed tests fail instead of skipping; missing ORT_DYLIB_PATH is a failure) + gated model-backed E2E (cargo test -p do-context-shield --features gliner2 --test cli_model_e2e, which stays manual: it also needs DO_CONTEXT_SHIELD_E2E_MODEL_DIR)",

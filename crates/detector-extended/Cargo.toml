@@ -1,0 +1,20 @@
+[package]
+name = "do-context-shield-detector-extended"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Extended detector preset (structured identifiers, encoded forms, and high-entropy credentials in one pass) for do-context-shield"
+homepage.workspace = true
+repository.workspace = true
+readme = "README.md"
+include = ["README.md", "src/**/*", "Cargo.toml"]
+
+[lints]
+workspace = true
+
+[dependencies]
+do-context-shield-plugin-api.workspace = true
+do-context-shield-detector-decode.workspace = true
+do-context-shield-detector-entropy.workspace = true
+do-context-shield-detector-regex.workspace = true

@@ -5,6 +5,7 @@ pub use audit::{file_audit_sink, file_audit_sink_with_retention};
 
 use do_context_shield_detector_decode::DecodeDetector;
 use do_context_shield_detector_entropy::EntropyDetector;
+use do_context_shield_detector_extended::ExtendedDetector;
 use do_context_shield_detector_gliner2::Gliner2Detector;
 use do_context_shield_detector_hybrid::HybridDetector;
 use do_context_shield_detector_regex::RegexDetector;
@@ -57,6 +58,7 @@ pub fn detector(name: &str) -> Result<Box<dyn Detector>, RegistryError> {
         "regex" => Ok(Box::new(RegexDetector)),
         "entropy" => Ok(Box::new(EntropyDetector)),
         "decode" => Ok(Box::new(DecodeDetector::new(Box::new(RegexDetector)))),
+        "extended" => Ok(Box::new(ExtendedDetector::new())),
         "gliner2" => Ok(Box::new(Gliner2Detector::default())),
         "hybrid" => Ok(Box::new(HybridDetector::new(
             Box::new(RegexDetector),
@@ -184,7 +186,9 @@ mod tests {
 
     #[test]
     fn known_names_construct() {
-        for name in ["regex", "gliner2", "hybrid", "process"] {
+        for name in [
+            "regex", "entropy", "decode", "extended", "gliner2", "hybrid", "process",
+        ] {
             assert!(detector(name).is_ok(), "detector `{name}`");
         }
         for name in ["heuristics", "process"] {
@@ -285,5 +289,21 @@ mod tests {
             Err(error) => error,
         };
         assert!(error.to_string().contains("model_dir"), "{error}");
+    }
+
+    #[test]
+    fn extended_name_runs_both_halves_in_one_pass() {
+        let Ok(extended) = detector("extended") else {
+            panic!("the extended detector must construct");
+        };
+        let entities = match extended
+            .detect("SSN 123-45-6789 token Zx9Qm2Lp7Rt4Vb8Nc3Hd6Kf1Ws5Yj0GaQeR7Tu2Io")
+        {
+            Ok(entities) => entities,
+            Err(error) => panic!("extended detect failed: {error}"),
+        };
+        let kinds: Vec<&str> = entities.iter().map(|entity| entity.kind.as_str()).collect();
+        assert!(kinds.contains(&"ssn"), "{kinds:?}");
+        assert!(kinds.contains(&"generic_secret"), "{kinds:?}");
     }
 }

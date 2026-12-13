@@ -242,6 +242,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "do-context-shield-detector-extended"
+version = "0.3.0"
+dependencies = [
+ "do-context-shield-detector-decode",
+ "do-context-shield-detector-entropy",
+ "do-context-shield-detector-regex",
+ "do-context-shield-plugin-api",
+]
+
+[[package]]
 name = "do-context-shield-detector-gliner2"
 version = "0.3.0"
 dependencies = [
@@ -331,6 +341,7 @@ dependencies = [
  "do-context-shield-audit-file",
  "do-context-shield-detector-decode",
  "do-context-shield-detector-entropy",
+ "do-context-shield-detector-extended",
  "do-context-shield-detector-gliner2",
  "do-context-shield-detector-hybrid",
  "do-context-shield-detector-regex",
