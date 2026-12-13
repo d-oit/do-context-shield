@@ -32,6 +32,13 @@ pub(crate) struct PathInputArgs {
         requires = "path"
     )]
     pub(crate) max_file_bytes: u64,
+    /// Total decoded-text budget in bytes for this call (stdin or every
+    /// `--path` document). Exceeding it aborts the whole call before any write
+    /// and before a detector sees a truncated prefix; skipped binary and
+    /// oversized candidates do not count. Unbounded by default. This bounds
+    /// input text, not total process memory (MCP frames keep their own limit).
+    #[arg(long, value_name = "BYTES", value_parser = clap::value_parser!(u64).range(1..))]
+    pub(crate) max_total_bytes: Option<u64>,
     /// Comma-separated extensions to include in a directory walk (e.g.
     /// `txt,log,md`); the default is every non-binary file.
     #[arg(long, value_name = "EXT", value_delimiter = ',', requires = "path")]
