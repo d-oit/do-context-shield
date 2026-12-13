@@ -50,7 +50,7 @@ pub(crate) enum Command {
     Inspect(InspectArgs),
     #[command(
         about = "Verify agent output from stdin and fail closed on secret findings",
-        long_about = "Verify agent or model output from stdin without exposing values.\n\nA narrow sensitive-value check relevant to OWASP LLM05:2026 Improper Output Handling. Reports entity kinds, byte spans, and confidence only, never the matched text, and applies the configured `--fail-on` threshold (`secrets` by default, `any`, or `none`).\n\nExit status: 0 when the scan completes below the threshold (including `--fail-on none`), 1 when the scan completes and meets the threshold, 2 for an invalid invocation or configuration, and 3 when the scan or its report could not complete. A report is written whenever the scan completes, so status 0 never means a skipped or failed scan. This is not general output validation or execution safety.\n\nAuto-discovers `./do-context-shield.toml` or `$HOME/.config/do-context-shield/config.toml` unless `--config` pins an explicit file."
+        long_about = "Verify agent or model output from stdin without exposing values.\n\nA narrow sensitive-value check relevant to OWASP LLM05:2026 Improper Output Handling. Reports entity kinds, byte spans, and confidence only, never the matched text, and applies the configured `--fail-on` threshold (`secrets` by default, `any`, or `none`).\n\nExit status: 0 when the scan completes below the threshold (including `--fail-on none`), 1 when the scan completes and meets the threshold, 2 for an invalid invocation or configuration, and 3 when the scan or its report could not complete. A report is written whenever the scan completes, so status 0 never means a skipped or failed scan. With `--path <file|dir>` it scans files and directories instead of stdin, reporting per-file counts, secret flags, and totals in sorted order; a skipped binary or oversized candidate is incomplete coverage, so the status is 3 even under `--fail-on none`. Symlinks are never followed. This is not general output validation or execution safety.\n\nAuto-discovers `./do-context-shield.toml` or `$HOME/.config/do-context-shield/config.toml` unless `--config` pins an explicit file."
     )]
     Verify(VerifyArgs),
     #[command(
@@ -190,6 +190,15 @@ pub(crate) struct VerifyArgs {
     /// when the scan itself completes).
     #[arg(long, value_parser = ["secrets", "any", "none"], default_value = "secrets")]
     pub(crate) fail_on: String,
+    /// Verify files and directories instead of stdin, with the same walk
+    /// bounds as `sanitize --path`. A skipped binary or oversized candidate is
+    /// incomplete coverage and exits 3; symlinks are never followed.
+    #[command(flatten)]
+    pub(crate) path_input: PathInputArgs,
+    /// Omit file names from a `--path` report and keep only the stable numeric
+    /// ids, for a report shared outside the workspace.
+    #[arg(long, requires = "path")]
+    pub(crate) redact_paths: bool,
 }
 
 #[derive(Args)]

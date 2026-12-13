@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `verify --path` scans files and directories with the same threshold as stdin
+  (issue #261). It reuses the bounded `--path` walk and selectors from issue
+  #228, scans each document independently, and emits one JSON report with
+  per-file kind counts, secret flags and gate decisions in sorted order, stable
+  numeric ids, aggregate totals, and coverage; `--redact-paths` omits file names
+  for a report shared outside the workspace. A binary or oversized candidate
+  skipped by the walker is incomplete coverage and exits 3 even under
+  `--fail-on none`; an empty selection or an unreadable document is also 3.
+  Symlinks are never followed, `--ext` exclusions stay outside the selection,
+  and the command stays detector-only (no vault, transformer, judge, policy or
+  audit state). MCP `context.verify` remains text-only.
+
 - Passphrase-derived vault keys (issue #230). `create-key --passphrase` derives the JSON vault's AES key from a passphrase with Argon2id (OWASP-recommended `m=19456` KiB, `t=2`, `p=1`; ~25 ms per derivation) and stores only public KDF parameters — never key material — in a versioned, platform-restricted file. `--vault-key-file` accepts both formats; raw 64-hex key files work unchanged. The passphrase is supplied through `DO_CONTEXT_SHIELD_VAULT_PASSPHRASE` (or an echo-disabled double prompt on an interactive terminal at creation); a missing or empty passphrase, a malformed or tampered parameter file, and a wrong passphrase all fail closed with value-free errors. Parameters are bounded (`m ≤ 1 GiB`, `t ≤ 16`, `p ≤ 8`) so a tampered file cannot force an unbounded allocation.
 - File and directory sanitize/inspect mode (issue #228). `sanitize` and `inspect` accept `--path <file|dir>` instead of stdin: deterministic bounded directory walks (`--ext`, `--max-depth`, `--max-files`, `--max-file-bytes`; binary and oversized files skipped with a warning, undecodable content and exceeded bounds fail closed), one session scope shared across all documents of a call, `--output` mirroring the tree, explicit opt-in `--in-place`, a value-free `--check` report for sanitize, and per-file JSON output for `inspect --path`.
 - Fixed the release bump to rewrite the intra-workspace path-dep pins in `[workspace.dependencies]` alongside `[workspace.package].version`; a minor or major bump previously left the workspace unresolvable under `cargo metadata --locked` (first live `auto-release` run, patched the same day).
