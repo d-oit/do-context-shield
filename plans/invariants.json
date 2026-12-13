@@ -240,6 +240,12 @@
     "category": "security-contract"
   },
   {
+    "invariant": "The detection-quality corpus labels every entity with the modes that must report it, including `decode` and `extended` for each regex-labelled entity, and gates the encoded-credential and unlabelled-token cases for the modes that need them",
+    "rationale": "A new detector selection is only measured, not assumed: without the full per-mode labels the decode wrapper scores its correct regex spans as false positives, and without the gated cases a preset that loses an encoded or entropy span scores lower silently; the comparison table in docs/test-evidence must stay reproducible from the report",
+    "sensor": "cargo test -p do-context-shield --test detection_quality (extended_corpus_report_is_deterministic_and_keeps_regex_coverage, decode_corpus_report_is_deterministic_and_finds_the_encoded_credential, entropy_corpus_report_is_deterministic_and_finds_the_unlabelled_token, regex_corpus_report_is_deterministic_and_gates_regressions)",
+    "category": "architecture-constraint"
+  },
+  {
     "invariant": "The GLiNER2 backend loads ONNX Runtime dynamically and needs a runtime matching the ort release it was built against (1.28.x for ort 2.0.0-rc.13, supplied via ORT_DYLIB_PATH or the loader path)",
     "rationale": "ort is built with load-dynamic, so a missing or mismatched runtime fails at engine load; the version pin plus the official archive command is what users need to bring the model backend up",
     "sensor": "docs/plugins.md runtime note (pinned 1.28.x / ort 2.0.0-rc.13, verified 2026-09-20 with the fp16_v2 export) + GitHub CI: the Linux `Test` job fetches the pinned 1.28.0 archive, caches it, exports ORT_DYLIB_PATH and sets DO_HARNESS_REQUIRE_ORT=1 (so the runtime-backed tests fail instead of skipping; missing ORT_DYLIB_PATH is a failure) + gated model-backed E2E (cargo test -p do-context-shield --features gliner2 --test cli_model_e2e, which stays manual: it also needs DO_CONTEXT_SHIELD_E2E_MODEL_DIR)",

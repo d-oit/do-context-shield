@@ -77,4 +77,7 @@ tempfile = "3"
 rmcp = { version = "3", default-features = false, features = ["client", "transport-child-process"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "io-util"] }
 do-context-shield-detector-regex.workspace = true
+do-context-shield-detector-extended.workspace = true
+do-context-shield-detector-decode.workspace = true
+do-context-shield-detector-entropy.workspace = true
 sha2.workspace = true

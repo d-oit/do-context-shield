@@ -2,8 +2,14 @@
 #[path = "detection_quality/support.rs"]
 mod support;
 
+use do_context_shield_detector_decode::DecodeDetector;
+use do_context_shield_detector_entropy::EntropyDetector;
+use do_context_shield_detector_extended::ExtendedDetector;
 use do_context_shield_detector_regex::RegexDetector;
-use support::{Mode, evaluate, load_corpus, print_report, regex_identity};
+use support::{
+    Mode, decode_identity, entropy_identity, evaluate, extended_identity, load_corpus,
+    print_report, regex_identity,
+};
 
 #[test]
 fn regex_corpus_report_is_deterministic_and_gates_regressions() {
@@ -63,6 +69,136 @@ fn regex_corpus_report_is_deterministic_and_gates_regressions() {
             "quality report must not contain a `{field}` field"
         );
     }
+}
+
+#[test]
+fn decode_corpus_report_is_deterministic_and_finds_the_encoded_credential() {
+    let corpus = match load_corpus() {
+        Ok(value) => value,
+        Err(error) => panic!("invalid quality corpus: {error}"),
+    };
+    let decode = DecodeDetector::new(Box::new(RegexDetector));
+    let identity = decode_identity();
+    let report = match evaluate(&decode, Mode::Decode, &corpus, identity.clone()) {
+        Ok(value) => value,
+        Err(error) => panic!("decode quality evaluation failed: {error}"),
+    };
+    let repeated = match evaluate(&decode, Mode::Decode, &corpus, identity) {
+        Ok(value) => value,
+        Err(error) => panic!("repeated decode quality evaluation failed: {error}"),
+    };
+    print_report(&report);
+    assert_eq!(
+        report, repeated,
+        "same detector and corpus must be deterministic"
+    );
+    assert!(
+        report.deterministic_gate_failures.is_empty(),
+        "decode quality gate failed for cases: {:?}",
+        report.deterministic_gate_failures
+    );
+    assert!(
+        !report
+            .false_negatives
+            .iter()
+            .any(|finding| finding.case_id == "encoded_api_credential_base64"),
+        "decode must report the single-level encoded credential"
+    );
+}
+
+#[test]
+fn entropy_corpus_report_is_deterministic_and_finds_the_unlabelled_token() {
+    let corpus = match load_corpus() {
+        Ok(value) => value,
+        Err(error) => panic!("invalid quality corpus: {error}"),
+    };
+    let entropy = EntropyDetector;
+    let identity = entropy_identity();
+    let report = match evaluate(&entropy, Mode::Entropy, &corpus, identity.clone()) {
+        Ok(value) => value,
+        Err(error) => panic!("entropy quality evaluation failed: {error}"),
+    };
+    let repeated = match evaluate(&entropy, Mode::Entropy, &corpus, identity) {
+        Ok(value) => value,
+        Err(error) => panic!("repeated entropy quality evaluation failed: {error}"),
+    };
+    print_report(&report);
+    assert_eq!(
+        report, repeated,
+        "same detector and corpus must be deterministic"
+    );
+    assert!(
+        report.deterministic_gate_failures.is_empty(),
+        "entropy quality gate failed for cases: {:?}",
+        report.deterministic_gate_failures
+    );
+    assert!(
+        !report
+            .false_negatives
+            .iter()
+            .any(|finding| finding.case_id == "entropy_standalone_unlabelled_token"),
+        "entropy must report the standalone high-entropy token"
+    );
+}
+
+#[test]
+fn extended_corpus_report_is_deterministic_and_keeps_regex_coverage() {
+    // The extended preset is a superset of the default regex selection: it
+    // reports everything regex reports, plus encoded forms and high-entropy
+    // credential shapes. Scoring it on the same labels makes a lost regex span
+    // or a duplicate prediction visible instead of assumed.
+    let corpus = match load_corpus() {
+        Ok(value) => value,
+        Err(error) => panic!("invalid quality corpus: {error}"),
+    };
+    let extended = ExtendedDetector::new();
+    let identity = extended_identity();
+    let report = match evaluate(&extended, Mode::Extended, &corpus, identity.clone()) {
+        Ok(value) => value,
+        Err(error) => panic!("extended quality evaluation failed: {error}"),
+    };
+    let repeated = match evaluate(&extended, Mode::Extended, &corpus, identity) {
+        Ok(value) => value,
+        Err(error) => panic!("repeated extended quality evaluation failed: {error}"),
+    };
+    print_report(&report);
+    assert_eq!(
+        report, repeated,
+        "same detector and corpus must be deterministic"
+    );
+    assert!(
+        report.deterministic_gate_failures.is_empty(),
+        "extended quality gate failed for cases: {:?}",
+        report.deterministic_gate_failures
+    );
+
+    // Compare against the regex run over the same labels: the preset may add
+    // findings, but it must not lose a regex true positive or report a lower
+    // recall on the labeled entities.
+    let regex = match evaluate(&RegexDetector, Mode::Regex, &corpus, regex_identity()) {
+        Ok(value) => value,
+        Err(error) => panic!("regex quality evaluation failed: {error}"),
+    };
+    assert!(
+        report.true_positives() >= regex.true_positives(),
+        "extended found {} labeled entities, regex found {}",
+        report.true_positives(),
+        regex.true_positives()
+    );
+    assert!(
+        report.recall() >= regex.recall(),
+        "extended recall {:?} is below regex recall {:?}",
+        report.recall(),
+        regex.recall()
+    );
+    // The preset adds encoded and entropy coverage; on this corpus it must not
+    // add a false positive over the default selection.
+    assert!(
+        report.false_positives() <= regex.false_positives(),
+        "extended reported {} false positives, regex reported {}",
+        report.false_positives(),
+        regex.false_positives()
+    );
 }
 
 fn report_contains_string(value: &serde_json::Value, sought: &str) -> bool {

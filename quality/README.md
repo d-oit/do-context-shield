@@ -16,19 +16,25 @@ placeholders.
   detector spans.
 - `surface` lets corpus validation reject stale or off-by-one annotations. It
   is never included in the generated report.
-- `modes` selects expected labels for `regex`, `gliner2`, and `hybrid` runs.
-  Matching requires the exact entity kind and byte span; duplicate predictions
-  count as false positives.
+- `modes` selects expected labels for `regex`, `decode`, `entropy`,
+  `extended`, `gliner2`, and `hybrid` runs. Matching requires the exact entity
+  kind and byte span; duplicate predictions count as false positives.
+- `decode` and `extended` report the raw regex spans as well, so every
+  regex-labelled entity also carries a `decode` and an `extended` label. An
+  entity only the decode wrapper or the entropy detector reports carries just
+  those labels.
 - `gate_modes` selects modes whose case-level false positives or false
-  negatives fail CI. The checked-in corpus gates deterministic regex cases;
-  model-only categories and known boundary gaps still contribute findings and
-  metrics but are not silently treated as regression-free.
+  negatives fail CI. The checked-in corpus gates deterministic regex cases, the
+  decode and extended cases that need an encoded form, and the entropy case
+  that needs an unlabelled high-entropy token; model-only categories and known
+  boundary gaps still contribute findings and metrics but are not silently
+  treated as regression-free.
 - `manual_review_priority` marks sensitive misses, especially credential
   false negatives, for review.
 
 ## Running and reading reports
 
-The CI-gated regex report is produced by:
+The CI-gated regex, decode, entropy, and extended reports are produced by:
 
 ```bash
 cargo test -p do-context-shield --test detection_quality -- --nocapture
