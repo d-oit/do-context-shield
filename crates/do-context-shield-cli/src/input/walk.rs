@@ -1,0 +1,343 @@
+//! Bounded, deterministic file walking and budgeted reads for `--path` input.
+
+use super::{InputKind, LoadedFile, SkipReason, SkippedCandidate, WalkLimits};
+use std::fs;
+use std::io::Read;
+use std::path::Path;
+
+/// Bytes probed for a NUL byte when classifying a file as binary.
+pub(super) const BINARY_PROBE_BYTES: usize = 8192;
+
+/// One walk result: decoded documents, structured skips, and the input shape.
+pub(super) type WalkResult = (Vec<LoadedFile>, Vec<SkippedCandidate>, InputKind);
+
+/// The part of the aggregate text budget already consumed by one call.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Budget {
+    /// The configured total limit.
+    pub(super) limit: u64,
+    /// Decoded text bytes already accounted for.
+    pub(super) used: u64,
+}
+
+impl Budget {
+    /// Bytes still available to this document.
+    fn remaining(self) -> u64 {
+        self.limit.saturating_sub(self.used)
+    }
+
+    /// The fail-closed diagnostic for a document above the budget.
+    fn over(self, path: &Path) -> String {
+        format!(
+            "input is larger than --max-total-bytes {} at {}; raise --max-total-bytes or scope the walk with --ext",
+            self.limit,
+            path.display()
+        )
+    }
+}
+
+/// Load one explicit file, or walk a directory under `limits`.
+///
+/// A directory walk is deterministic (sorted paths), includes hidden files,
+/// and never follows symlinks. Binary and oversized files are skipped with a
+/// warning on stderr and returned as structured skips, so a caller can report
+/// incomplete coverage; undecodable content, a tree deeper than `max_depth`, or
+/// more than `max_files` matching files fail the call closed.
+///
+/// # Errors
+///
+/// Returns an error when the root is missing or neither file nor directory,
+/// when a walk bound is exceeded, or when a candidate file cannot be decoded
+/// as UTF-8 text.
+pub(crate) fn load_path(
+    root: &Path,
+    limits: &WalkLimits,
+) -> Result<WalkResult, Box<dyn std::error::Error>> {
+    let metadata = fs::symlink_metadata(root)
+        .map_err(|error| format!("cannot read {}: {error}", root.display()))?;
+    if metadata.is_file() {
+        return Ok((
+            vec![load_explicit_file(root, limits)?],
+            Vec::new(),
+            InputKind::File,
+        ));
+    }
+    if metadata.is_dir() {
+        let (files, skipped) = walk_directory(root, limits)?;
+        return Ok((files, skipped, InputKind::Dir));
+    }
+    Err(format!(
+        "{} is neither a regular file nor a directory",
+        root.display()
+    )
+    .into())
+}
+
+/// One decoded file read outcome.
+enum FileRead {
+    Text(String),
+    Binary,
+    Oversized { size: u64 },
+}
+
+/// Load an explicitly named file: every skip condition becomes an error,
+/// because the caller asked for exactly this file.
+fn load_explicit_file(
+    path: &Path,
+    limits: &WalkLimits,
+) -> Result<LoadedFile, Box<dyn std::error::Error>> {
+    let display = path.display().to_string();
+    let budget = limits
+        .max_total_bytes
+        .map(|limit| Budget { limit, used: 0 });
+    match read_file(path, limits, budget)? {
+        FileRead::Text(content) => Ok(LoadedFile {
+            path: path.to_path_buf(),
+            relative: None,
+            display,
+            content,
+        }),
+        FileRead::Binary => {
+            Err(format!("{display} is binary; explicit file input must be text").into())
+        }
+        FileRead::Oversized { size } => Err(format!(
+            "{display} is {size} bytes, above --max-file-bytes {}",
+            limits.max_file_bytes
+        )
+        .into()),
+    }
+}
+
+/// Walk `root` in sorted order under `limits`, skipping binary and oversized
+/// files with a warning on stderr and a structured skip for the caller.
+fn walk_directory(
+    root: &Path,
+    limits: &WalkLimits,
+) -> Result<(Vec<LoadedFile>, Vec<SkippedCandidate>), Box<dyn std::error::Error>> {
+    let mut candidates = Vec::new();
+    let mut stack = vec![(root.to_path_buf(), 0usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        for entry in
+            fs::read_dir(&dir).map_err(|error| format!("cannot list {}: {error}", dir.display()))?
+        {
+            let entry = entry.map_err(|error| format!("cannot list {}: {error}", dir.display()))?;
+            let path = entry.path();
+            // `symlink_metadata` never follows: a symlinked file or directory
+            // is excluded, which keeps the walk deterministic and cycle-free.
+            let file_type = fs::symlink_metadata(&path)
+                .map_err(|error| format!("cannot stat {}: {error}", path.display()))?
+                .file_type();
+            if file_type.is_symlink() {
+                continue;
+            }
+            // Only recurse into directories and include regular files.
+            // FIFOs or devices can block on reads; sockets are not context files.
+            if file_type.is_dir() {
+                let child_depth = depth + 1;
+                if child_depth > limits.max_depth {
+                    return Err(format!(
+                        "directory tree exceeds --max-depth {} at {}; raise --max-depth or scope the walk with --ext",
+                        limits.max_depth,
+                        path.display()
+                    )
+                    .into());
+                }
+                stack.push((path, child_depth));
+            } else if file_type.is_file() && matches_extension(&path, limits.extensions.as_deref())
+            {
+                if candidates.len() == limits.max_files {
+                    return Err(format!(
+                        "directory contains more than --max-files {} matching files; raise --max-files or scope the walk with --ext",
+                        limits.max_files
+                    )
+                    .into());
+                }
+                candidates.push(path);
+            }
+        }
+    }
+    candidates.sort();
+    let mut files = Vec::with_capacity(candidates.len());
+    let mut skipped = Vec::new();
+    let mut used: u64 = 0;
+    for path in candidates {
+        // Kept native (not a display string): destination targets join it.
+        let relative = path
+            .strip_prefix(root)
+            .unwrap_or(path.as_path())
+            .to_path_buf();
+        // Reports and output headers use one platform-independent separator.
+        // Joining components preserves literal backslashes in Unix filenames.
+        let display = relative
+            .components()
+            .map(|component| component.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
+        let budget = limits.max_total_bytes.map(|limit| Budget { limit, used });
+        match read_file(&path, limits, budget)? {
+            FileRead::Text(content) => {
+                used = used
+                    .checked_add(content.len() as u64)
+                    .ok_or("input byte accounting overflowed; lower --max-total-bytes")?;
+                files.push(LoadedFile {
+                    path,
+                    relative: Some(relative),
+                    display,
+                    content,
+                });
+            }
+            FileRead::Binary => {
+                eprintln!("skipped binary file: {display}");
+                skipped.push(SkippedCandidate {
+                    display,
+                    reason: SkipReason::Binary,
+                });
+            }
+            FileRead::Oversized { size } => {
+                eprintln!(
+                    "skipped oversized file: {display} ({size} bytes > --max-file-bytes {})",
+                    limits.max_file_bytes
+                );
+                skipped.push(SkippedCandidate {
+                    display,
+                    reason: SkipReason::Oversized,
+                });
+            }
+        }
+    }
+    if files.is_empty() {
+        return Err(format!(
+            "no text files found under {} (after --ext filtering and binary/size skips)",
+            root.display()
+        )
+        .into());
+    }
+    Ok((files, skipped))
+}
+
+/// Read and classify one file under `limits`, stopping at `budget` when set.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be read, when it is larger than the
+/// remaining aggregate budget, or when its bytes are not valid UTF-8:
+/// undecoded content never passes through.
+fn read_file(
+    path: &Path,
+    limits: &WalkLimits,
+    budget: Option<Budget>,
+) -> Result<FileRead, Box<dyn std::error::Error>> {
+    let size = fs::metadata(path)
+        .map_err(|error| format!("cannot stat {}: {error}", path.display()))?
+        .len();
+    if size > limits.max_file_bytes {
+        return Ok(FileRead::Oversized { size });
+    }
+    let bytes = match budget {
+        Some(budget) => match read_within(path, budget)? {
+            Bounded::Binary => return Ok(FileRead::Binary),
+            Bounded::Bytes(bytes) => bytes,
+        },
+        None => {
+            fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?
+        }
+    };
+    if is_binary(&bytes) {
+        return Ok(FileRead::Binary);
+    }
+    String::from_utf8(bytes).map(FileRead::Text).map_err(|_| {
+        format!(
+            "invalid UTF-8 in {}; refusing to pass undecoded content (fail closed)",
+            path.display()
+        )
+        .into()
+    })
+}
+
+/// A budgeted read outcome.
+pub(super) enum Bounded {
+    /// The leading probe window contains a NUL byte.
+    Binary,
+    /// Decoded bytes within the remaining budget.
+    Bytes(Vec<u8>),
+}
+
+/// Read one file under the remaining budget without reading it whole.
+///
+/// The leading probe window is read first, so a binary candidate is skipped
+/// without spending budget. A text document is then read with at most the
+/// remaining budget plus one probe byte, and the truncated prefix is discarded.
+///
+/// # Errors
+///
+/// Returns an error when the file cannot be read or exceeds the budget.
+fn read_within(path: &Path, budget: Budget) -> Result<Bounded, Box<dyn std::error::Error>> {
+    let file =
+        fs::File::open(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    read_limited(std::io::BufReader::new(file), budget, path)
+}
+
+/// Read the probe window plus at most the remaining budget plus one probe byte.
+///
+/// # Errors
+///
+/// Returns the fail-closed over-budget diagnostic when the probe byte arrives,
+/// and the reader's I/O error otherwise.
+pub(super) fn read_limited(
+    mut reader: impl Read,
+    budget: Budget,
+    path: &Path,
+) -> Result<Bounded, Box<dyn std::error::Error>> {
+    let mut bytes = Vec::new();
+    reader
+        .by_ref()
+        .take(BINARY_PROBE_BYTES as u64)
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    if is_binary(&bytes) {
+        return Ok(Bounded::Binary);
+    }
+    let remaining = budget.remaining();
+    if bytes.len() as u64 > remaining {
+        return Err(budget.over(path).into());
+    }
+    let mut rest = Vec::new();
+    reader
+        .by_ref()
+        .take(remaining - bytes.len() as u64 + 1)
+        .read_to_end(&mut rest)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    bytes.extend_from_slice(&rest);
+    if bytes.len() as u64 > remaining {
+        return Err(budget.over(path).into());
+    }
+    Ok(Bounded::Bytes(bytes))
+}
+
+/// A leading NUL byte in the first [`BINARY_PROBE_BYTES`] marks a binary file.
+pub(super) fn is_binary(bytes: &[u8]) -> bool {
+    let probe = &bytes[..bytes.len().min(BINARY_PROBE_BYTES)];
+    probe.contains(&0)
+}
+
+/// Whether `path`'s extension matches the optional filter (case-insensitive).
+fn matches_extension(path: &Path, extensions: Option<&[String]>) -> bool {
+    let Some(extensions) = extensions else {
+        return true;
+    };
+    let extension = path
+        .extension()
+        .and_then(|value| value.to_str())
+        .or_else(|| {
+            // Path::extension() intentionally returns None for a lone dotfile
+            // such as ".env"; treat its name as the extension for filtering.
+            let name = path.file_name()?.to_str()?;
+            name.strip_prefix('.')
+                .filter(|extension| !extension.is_empty() && !extension.contains('.'))
+        });
+    let Some(extension) = extension else {
+        return false;
+    };
+    let extension = extension.to_ascii_lowercase();
+    extensions.iter().any(|allowed| allowed == &extension)
+}

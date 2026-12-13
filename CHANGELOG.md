@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--max-total-bytes` bounds the decoded text of one call for stdin and for
+  every `sanitize`, `inspect` and `verify --path` document (issue #265). The
+  walker reads at most the fixed binary probe plus the remaining budget and one
+  probe byte, so an over-budget file fails before it is read whole; account-
+  ing uses checked arithmetic, and an aggregate overflow aborts the call before
+  any write and before a detector sees a truncated prefix. Skipped binary and
+  oversized candidates do not consume the budget. The default stays unbounded
+  for existing callers, and the budget bounds input text, not total process
+  memory (MCP request frames keep their own limit).
+
 - `verify --path` scans files and directories with the same threshold as stdin
   (issue #261). It reuses the bounded `--path` walk and selectors from issue
   #228, scans each document independently, and emits one JSON report with
