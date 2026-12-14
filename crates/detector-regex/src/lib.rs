@@ -27,8 +27,9 @@ impl Detector for RegexDetector {
         // A long digit run is only a card candidate until its checksum
         // passes, a 9-digit run is only a routing candidate until the ABA
         // checksum passes, a dotted quad only after every octet fits a byte,
-        // an IBAN-shaped string only after the ISO 13616 mod-97 check, and a
-        // separated digit run only when it has a phone-number shape; the loose
+        // an IBAN-shaped string only after the ISO 13616 mod-97 check, a
+        // separated digit run only when it has a phone-number shape, and a
+        // passport-shaped code only next to a passport label; the loose
         // matchers cannot express any of these.
         entities.retain(|entity| {
             (entity.kind != "credit_card" || card_valid(&entity.value))
@@ -36,6 +37,7 @@ impl Detector for RegexDetector {
                 && (entity.kind != "ipv4" || ipv4_valid(&entity.value))
                 && (entity.kind != "iban" || iban_valid(&entity.value))
                 && (entity.kind != "phone" || phone_valid(&entity.value))
+                && (entity.kind != "passport" || passport_labelled(input, entity.start, entity.end))
         });
 
         // Longest-span-wins via the shared rule: equal-length ties keep the
@@ -106,6 +108,47 @@ fn aba_valid(value: &str) -> bool {
         .map(|(&byte, weight)| u32::from(byte - b'0') * weight)
         .sum::<u32>();
     sum % 10 == 0
+}
+
+/// Bytes of input examined on each side of a passport candidate for a label.
+const PASSPORT_WINDOW: usize = 48;
+
+/// Labels that make a passport-shaped code a passport number.
+const PASSPORT_LABELS: [&str; 5] = [
+    "passport",
+    "pass no",
+    "reisepass",
+    "reisedokument",
+    "travel document",
+];
+
+/// Whether a passport label appears in the [`PASSPORT_WINDOW`] bytes around
+/// the candidate `input[start..end]`.
+///
+/// Passport numbers have no checksum and no single format, so a bare code of
+/// one or two letters plus six to nine digits is also an order reference, a
+/// build tag, or a part number. A label on either side separates the two
+/// cases; without one the code stays unreported.
+fn passport_labelled(input: &str, start: usize, end: usize) -> bool {
+    let bytes = input.as_bytes();
+    let from = start.saturating_sub(PASSPORT_WINDOW);
+    let to = end.saturating_add(PASSPORT_WINDOW).min(bytes.len());
+    let Some(window) = bytes.get(from..to) else {
+        return false;
+    };
+    PASSPORT_LABELS
+        .iter()
+        .any(|label| contains_ignore_ascii_case(window, label.as_bytes()))
+}
+
+/// Whether `haystack` contains `needle`, ignoring ASCII case.
+fn contains_ignore_ascii_case(haystack: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() || needle.len() > haystack.len() {
+        return false;
+    }
+    haystack
+        .windows(needle.len())
+        .any(|window| window.eq_ignore_ascii_case(needle))
 }
 
 /// Whether `value` has a phone-number shape.

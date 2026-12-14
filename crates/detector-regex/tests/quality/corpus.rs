@@ -381,8 +381,22 @@ fn aba_check_digit(prefix: &str) -> char {
     char::from_digit((10 - sum % 10) % 10, 10).unwrap_or('0')
 }
 
+/// The input text that carries one generated value.
+///
+/// A passport number is reported only next to a passport label, so its sample
+/// input carries one; every other kind is detected from the bare value.
+fn input_for(kind: &str, value: &str) -> String {
+    match kind {
+        "passport" => format!("passport {value}"),
+        _ => value.to_owned(),
+    }
+}
+
 /// All generated cases, with each checksum-bearing value self-validated.
-pub(super) fn generated_cases(rng: &mut Rng) -> Vec<(&'static str, String)> {
+///
+/// Each case is `(kind, input, expected value)`: `input` is the text the
+/// detector sees and `expected value` is the span it must report.
+pub(super) fn generated_cases(rng: &mut Rng) -> Vec<(&'static str, String, String)> {
     let kinds = declared_kinds();
     assert!(
         kinds.len() >= 24,
@@ -399,13 +413,17 @@ pub(super) fn generated_cases(rng: &mut Rng) -> Vec<(&'static str, String)> {
                 "iban" => assert!(iban_valid(&value)),
                 _ => {}
             }
-            cases.push((*kind, value));
+            cases.push((*kind, input_for(kind, &value), value));
         }
     }
     // Separator-tail boundary cases (`-` and `_` endings inside a declared
     // alphabet) live in `super::boundary`; they are appended there so every
     // generated case stays detected at its exact span.
-    cases.extend(boundary_cases(rng));
+    cases.extend(
+        boundary_cases(rng)
+            .into_iter()
+            .map(|(kind, value)| (kind, input_for(kind, &value), value)),
+    );
     cases
 }
 

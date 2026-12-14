@@ -1,39 +1,37 @@
 # Detector-quality evidence: the `extended` preset
 
 This record measures the `extended` preset on the synthetic detection-quality
-corpus (revision `dcs-detector-quality-v4`) and compares it with the `regex`,
+corpus (revision `dcs-detector-quality-v5`) and compares it with the `regex`,
 `decode`, and `entropy` selections over the same labels. The corpus and runner
 are described in [`quality/README.md`](../../quality/README.md). Scores describe
 this synthetic corpus only; they are not a production-reliability or
 privacy-guarantee claim.
 
-## Run 3 — 2026-12-14 (revision `dcs-detector-quality-v4`)
+## Run 4 — 2026-12-14 (revision `dcs-detector-quality-v5`)
 
 - **Measured**: `cargo test -p do-context-shield --test detection_quality -- --nocapture`
-- **Corpus**: 26 cases, SHA-256
-  `9c71ec80a4e522a9a372c315ab9dcc9d7d5c7c57b94bb640e412eb35440da02c`
+- **Corpus**: 28 cases, SHA-256
+  `1585496320fea319d6ceadf90ba9c51f34a1d5f84db6ccf6472ad4a38e4e6ce3`
 - **Runtime**: `rustc 1.88.0`, Linux x86_64, built-in detectors, no model and no
   network.
 - **Gate result**: 0 gate failures in every mode. Gated cases per mode:
-  `regex` 9 positives and 11 negatives, `decode` 2 and 4, `entropy` 1 and 2,
-  `extended` 3 and 4.
+  `regex` 10 positives and 12 negatives, `decode` 3 and 5, `entropy` 1 and 2,
+  `extended` 4 and 5.
 
-Run 3 changes the `phone` matcher and gates the two cases it used to report as
-false positives. A `phone` candidate is now kept only with a phone-number shape:
-9 to 15 digits (the E.164 maximum) plus either a leading `+` country code or a
-separator between digit groups. A bare digit run is treated as an identifier,
-not a phone number. The run also exposed that the invalid IBAN digit groups
-passed Luhn, so a card candidate now needs at least two distinct digits; a run
-of one repeated digit is padding, not a card. Two cases joined the gate — the
-synthetic tax identifier and the invalid-checksum IBAN — and one positive was
-added for the `+`-prefixed form (`phone_e164_reserved_prefix`).
+Run 4 adds a passport rule. A passport number has no checksum and no single
+format, so `\b[A-Z]{1,2}\d{6,9}\b` also matches order references and build
+tags. A passport candidate is now kept only with a passport label
+(`passport`, `pass no`, `Reisepass`, `Reisedokument`, `travel document`) within
+48 bytes on either side. The corpus gains one gated positive
+(`passport_with_label`) and one gated negative
+(`unlabelled_passport_shaped_code_negative`).
 
 | Mode | TP | FP | FN | Precision | Recall | F1 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `regex` | 9 | 0 | 1 | 1.000 | 0.900 | 0.947 |
-| `decode` | 10 | 0 | 1 | 1.000 | 0.909 | 0.952 |
+| `regex` | 10 | 0 | 1 | 1.000 | 0.909 | 0.952 |
+| `decode` | 11 | 0 | 1 | 1.000 | 0.917 | 0.957 |
 | `entropy` | 1 | 0 | 0 | 1.000 | 1.000 | 1.000 |
-| `extended` | 11 | 0 | 1 | 1.000 | 0.917 | 0.957 |
+| `extended` | 12 | 0 | 1 | 1.000 | 0.923 | 0.960 |
 
 Scoring itself is graded, not assumed: `support_tests.rs` evaluates a detector
 that reports nothing (a lost expected hit fails its gated case, precision stays
@@ -53,18 +51,42 @@ every regex-labelled entity also carries `decode` and `extended` labels.
   `openai_project_key`), and the standalone high-entropy token with no
   credential keyword as `generic_secret`. It therefore gains the `decode` and
   `entropy` true positives on one pass.
-- The false positives of run 2 are gone: the tax identifier and the
-  invalid-checksum IBAN digit groups now report nothing in `regex`, `decode`,
-  and `extended`. The cost is deliberate: an unseparated 9-to-15 digit run is no
-  longer reported as a phone number, because the same digits without a
-  separator cannot be told apart from an account, document, or reference number.
+- No mode reports a false positive. The run-2 `phone` false positives stay gone,
+  and an unlabelled passport-shaped code is not reported.
+- The trade-off is deliberate: a passport number written without a nearby label
+  is not reported, because the same shape is common in ordinary identifiers.
 - The one false negative is unchanged: `credential_glued_only_known_gap`, the
   documented residual where a credential glued to ordinary letters is not
   reported. The preset does not close it, and does not hide it.
 - The preset adds no false positive over `decode` on this corpus. That is the
-  measured statement for these 26 synthetic cases; the entropy admission paths
+  measured statement for these 28 synthetic cases; the entropy admission paths
   still flag generated identifiers in real text, which is why the preset stays
   opt-in.
+
+### Run 3 — 2026-12-14 (revision `dcs-detector-quality-v4`)
+
+26 cases, SHA-256
+`9c71ec80a4e522a9a372c315ab9dcc9d7d5c7c57b94bb640e412eb35440da02c`. Run 3
+changed the `phone` matcher and gates the two cases it used to report as
+false positives. A `phone` candidate is now kept only with a phone-number shape:
+9 to 15 digits (the E.164 maximum) plus either a leading `+` country code or a
+separator between digit groups. A bare digit run is treated as an identifier,
+not a phone number. The run also exposed that the invalid IBAN digit groups
+passed Luhn, so a card candidate now needs at least two distinct digits; a run
+of one repeated digit is padding, not a card. Two cases joined the gate — the
+synthetic tax identifier and the invalid-checksum IBAN — and one positive was
+added for the `+`-prefixed form (`phone_e164_reserved_prefix`).
+
+| Mode | TP | FP | FN | Precision | Recall | F1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `regex` | 9 | 0 | 1 | 1.000 | 0.900 | 0.947 |
+| `decode` | 10 | 0 | 1 | 1.000 | 0.909 | 0.952 |
+| `entropy` | 1 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| `extended` | 11 | 0 | 1 | 1.000 | 0.917 | 0.957 |
+
+The `extended` preset again gained the `decode` and `entropy` true positives and
+reported no false positive; the one false negative stayed
+`credential_glued_only_known_gap`.
 
 ### Run 2 — 2026-12-14 (revision `dcs-detector-quality-v3`)
 

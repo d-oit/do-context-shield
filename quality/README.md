@@ -26,26 +26,28 @@ placeholders.
 - `gate_modes` selects modes whose case-level false positives or false
   negatives fail CI. The checked-in corpus gates deterministic regex cases, the
   decode and extended cases that need an encoded form, the entropy case that
-  needs an unlabelled high-entropy token, and four negatives (benign Base64, a
-  commit hash, a synthetic tax identifier, and an IBAN with a bad checksum,
-  where the last two also cover the digit groups) that no local mode may
-  report; model-only categories and known boundary gaps still contribute
-  findings and metrics but are not silently treated as regression-free.
+  needs an unlabelled high-entropy token, and five negatives (benign Base64, a
+  commit hash, a synthetic tax identifier, an IBAN with a bad checksum, and an
+  unlabelled passport-shaped order code) that no local mode may report;
+  model-only categories and known boundary gaps still contribute findings and
+  metrics but are not silently treated as regression-free.
 - A `phone` prediction needs a phone-number shape: 9 to 15 digits and either a
   leading `+` or a separator between digit groups. A bare digit run is a
   reference or document number, not a phone number. A card prediction needs a
   Luhn-valid run with at least two distinct digits, so padding runs such as
-  `0000 0000 0000 0000` are not cards.
+  `0000 0000 0000 0000` are not cards. A `passport` prediction needs a passport
+  label within 48 bytes on either side, because the same letter-and-digit shape
+  is common in ordinary identifiers.
 - Every local mode must gate at least one case that expects a finding and one
   that expects none. `every_local_mode_gates_a_positive_and_a_negative_case`
   enforces this; the counts are:
 
   | Mode | Gated positives | Gated negatives |
   | --- | --- | --- |
-  | `regex` | 9 | 11 |
-  | `decode` | 2 | 4 |
+  | `regex` | 10 | 12 |
+  | `decode` | 3 | 5 |
   | `entropy` | 1 | 2 |
-  | `extended` | 3 | 4 |
+  | `extended` | 4 | 5 |
 
   Update the table with the corpus whenever a gate changes.
 - `manual_review_priority` marks sensitive misses, especially credential

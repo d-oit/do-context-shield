@@ -34,11 +34,11 @@ fn generated_corpus_is_detected_at_the_exact_span() {
     let kinds = declared_kinds();
     let mut detected = 0usize;
     for kind in &kinds {
-        let matching = cases.iter().filter(|(case_kind, _)| case_kind == kind);
+        let matching = cases.iter().filter(|(case_kind, _, _)| case_kind == kind);
         let total = matching.clone().count();
         let hits = matching
-            .filter(|(_, value)| {
-                detect(value)
+            .filter(|(_, input, value)| {
+                detect(input)
                     .iter()
                     .any(|entity| entity.kind == *kind && entity.value == *value)
             })
