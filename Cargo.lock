@@ -608,7 +608,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -642,7 +642,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-audit-file"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-plugin-api",
  "fs2",
@@ -655,7 +655,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-benchmarks"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "criterion",
  "do-context-shield-detector-decode",
@@ -676,7 +676,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-detector-regex",
  "do-context-shield-plugin-api",
@@ -692,7 +692,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-detector-decode"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-detector-regex",
  "do-context-shield-plugin-api",
@@ -700,14 +700,14 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-detector-entropy"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
 
 [[package]]
 name = "do-context-shield-detector-extended"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-detector-decode",
  "do-context-shield-detector-entropy",
@@ -717,7 +717,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-detector-gliner2"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-plugin-api",
  "gliner2-rs",
@@ -729,14 +729,14 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-detector-hybrid"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
 
 [[package]]
 name = "do-context-shield-detector-regex"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-plugin-api",
  "regex",
@@ -744,14 +744,14 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-judge-heuristics"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
 
 [[package]]
 name = "do-context-shield-mcp-server"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-audit-file",
  "do-context-shield-core",
@@ -767,7 +767,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-plugin-api"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "getrandom",
  "serde",
@@ -777,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-plugin-process"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-core",
  "do-context-shield-detector-regex",
@@ -794,7 +794,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-plugin-registry"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-audit-file",
  "do-context-shield-detector-decode",
@@ -819,14 +819,14 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-policy-default"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
 
 [[package]]
 name = "do-context-shield-policy-matrix"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-plugin-api",
  "serde",
@@ -834,7 +834,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-transformer-generalize"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-plugin-api",
  "do-context-shield-vault-memory",
@@ -842,7 +842,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-transformer-mask"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-plugin-api",
  "do-context-shield-vault-memory",
@@ -850,7 +850,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-transformer-pseudonymize"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-plugin-api",
  "do-context-shield-vault-memory",
@@ -858,7 +858,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-vault-json"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -875,7 +875,7 @@ dependencies = [
 
 [[package]]
 name = "do-context-shield-vault-memory"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "do-context-shield-plugin-api",
 ]
