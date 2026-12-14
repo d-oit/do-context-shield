@@ -37,7 +37,10 @@ impl Detector for RegexDetector {
                 && (entity.kind != "ipv4" || ipv4_valid(&entity.value))
                 && (entity.kind != "iban" || iban_valid(&entity.value))
                 && (entity.kind != "phone" || phone_valid(&entity.value))
-                && (entity.kind != "passport" || passport_labelled(input, entity.start, entity.end))
+                && (entity.kind != "passport"
+                    || labelled(input, entity.start, entity.end, &PASSPORT_LABELS))
+                && (entity.kind != "date_of_birth"
+                    || labelled(input, entity.start, entity.end, &BIRTH_LABELS))
         });
 
         // Longest-span-wins via the shared rule: equal-length ties keep the
@@ -110,8 +113,8 @@ fn aba_valid(value: &str) -> bool {
     sum % 10 == 0
 }
 
-/// Bytes of input examined on each side of a passport candidate for a label.
-const PASSPORT_WINDOW: usize = 48;
+/// Bytes of input examined on each side of a candidate for a context label.
+const CONTEXT_WINDOW: usize = 48;
 
 /// Labels that make a passport-shaped code a passport number.
 const PASSPORT_LABELS: [&str; 5] = [
@@ -122,21 +125,35 @@ const PASSPORT_LABELS: [&str; 5] = [
     "travel document",
 ];
 
-/// Whether a passport label appears in the [`PASSPORT_WINDOW`] bytes around
-/// the candidate `input[start..end]`.
+/// Labels that make a date a date of birth.
 ///
-/// Passport numbers have no checksum and no single format, so a bare code of
-/// one or two letters plus six to nine digits is also an order reference, a
-/// build tag, or a part number. A label on either side separates the two
-/// cases; without one the code stays unreported.
-fn passport_labelled(input: &str, start: usize, end: usize) -> bool {
+/// `MM/DD/YYYY` is every date, not only a birth date, so the label is what
+/// separates a birthday from a release date, an invoice date, or a log entry.
+const BIRTH_LABELS: [&str; 7] = [
+    "dob",
+    "date of birth",
+    "birth date",
+    "birthdate",
+    "born",
+    "geburtsdatum",
+    "geboren",
+];
+
+/// Whether any of `labels` appears in the [`CONTEXT_WINDOW`] bytes around the
+/// candidate `input[start..end]`.
+///
+/// A labelled value has a property its bare shape lacks: a passport code needs
+/// a passport label, and a date needs a birth label. Without the label the
+/// value stays unreported. The window works on bytes, so a multi-byte character
+/// next to the span cannot cause a slice panic.
+fn labelled(input: &str, start: usize, end: usize, labels: &[&str]) -> bool {
     let bytes = input.as_bytes();
-    let from = start.saturating_sub(PASSPORT_WINDOW);
-    let to = end.saturating_add(PASSPORT_WINDOW).min(bytes.len());
+    let from = start.saturating_sub(CONTEXT_WINDOW);
+    let to = end.saturating_add(CONTEXT_WINDOW).min(bytes.len());
     let Some(window) = bytes.get(from..to) else {
         return false;
     };
-    PASSPORT_LABELS
+    labels
         .iter()
         .any(|label| contains_ignore_ascii_case(window, label.as_bytes()))
 }

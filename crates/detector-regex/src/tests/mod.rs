@@ -309,6 +309,43 @@ fn detects_date_of_birth() {
 }
 
 #[test]
+fn rejects_unlabelled_dates_as_birth_dates() {
+    let detector = RegexDetector;
+    // Ordinary dates keep their meaning: a release date and a log timestamp
+    // are not birth dates without a birth label.
+    for input in [
+        "Release 03/15/2024 shipped today.",
+        "Logged 12/01/2025 in the audit trail.",
+    ] {
+        let entities = match detector.detect(input) {
+            Ok(value) => value,
+            Err(error) => panic!("unexpected error: {error}"),
+        };
+        assert!(
+            !entities.iter().any(|entity| entity.kind == "date_of_birth"),
+            "{input}: {entities:?}"
+        );
+    }
+}
+
+#[test]
+fn detects_birth_dates_with_a_label_on_either_side() {
+    let detector = RegexDetector;
+    for input in [
+        "DOB: 01/15/1990",
+        "Geburtsdatum: 01/15/1990",
+        "01/15/1990 (date of birth)",
+    ] {
+        let entities = match detector.detect(input) {
+            Ok(value) => value,
+            Err(error) => panic!("unexpected error: {error}"),
+        };
+        assert_eq!(entities.len(), 1, "{input}: {entities:?}");
+        assert_eq!(entities[0].kind, "date_of_birth", "{input}: {entities:?}");
+    }
+}
+
+#[test]
 fn date_of_birth_and_ssn_coexist() {
     let detector = RegexDetector;
     let entities = match detector.detect("DOB 01/15/1990 SSN 123-45-6789") {
@@ -366,16 +403,22 @@ fn rejects_unlabelled_passport_shaped_codes() {
 
 #[test]
 fn passport_gate_needs_a_label_within_the_window() {
-    let far_before = format!("passport{}AB1234567", " ".repeat(PASSPORT_WINDOW));
-    assert!(!passport_labelled(
+    let far_before = format!("passport{}AB1234567", " ".repeat(CONTEXT_WINDOW));
+    assert!(!labelled(
         &far_before,
         far_before.len() - 9,
-        far_before.len()
+        far_before.len(),
+        &PASSPORT_LABELS
     ));
     let near = "passport AB1234567";
-    assert!(passport_labelled(near, 9, near.len()));
-    assert!(passport_labelled("Reisedokument: AB1234567", 14, 23));
-    assert!(!passport_labelled("AB1234567", 0, 9));
+    assert!(labelled(near, 9, near.len(), &PASSPORT_LABELS));
+    assert!(labelled(
+        "Reisedokument: AB1234567",
+        14,
+        23,
+        &PASSPORT_LABELS
+    ));
+    assert!(!labelled("AB1234567", 0, 9, &PASSPORT_LABELS));
 }
 
 #[test]

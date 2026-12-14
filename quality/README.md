@@ -26,9 +26,10 @@ placeholders.
 - `gate_modes` selects modes whose case-level false positives or false
   negatives fail CI. The checked-in corpus gates deterministic regex cases, the
   decode and extended cases that need an encoded form, the entropy case that
-  needs an unlabelled high-entropy token, and five negatives (benign Base64, a
-  commit hash, a synthetic tax identifier, an IBAN with a bad checksum, and an
-  unlabelled passport-shaped order code) that no local mode may report;
+  needs an unlabelled high-entropy token, and seven negatives (benign Base64, a
+  commit hash, a synthetic tax identifier, an IBAN with a bad checksum, an
+  unlabelled passport-shaped order code, an unlabelled release date, and a
+  routing number with a bad checksum) that no local mode may report;
   model-only categories and known boundary gaps still contribute findings and
   metrics but are not silently treated as regression-free.
 - A `phone` prediction needs a phone-number shape: 9 to 15 digits and either a
@@ -37,17 +38,19 @@ placeholders.
   Luhn-valid run with at least two distinct digits, so padding runs such as
   `0000 0000 0000 0000` are not cards. A `passport` prediction needs a passport
   label within 48 bytes on either side, because the same letter-and-digit shape
-  is common in ordinary identifiers.
+  is common in ordinary identifiers. A `date_of_birth` prediction needs a birth
+  label in the same window, because `MM/DD/YYYY` is also a release date, an
+  invoice date, or a log timestamp.
 - Every local mode must gate at least one case that expects a finding and one
   that expects none. `every_local_mode_gates_a_positive_and_a_negative_case`
   enforces this; the counts are:
 
   | Mode | Gated positives | Gated negatives |
   | --- | --- | --- |
-  | `regex` | 10 | 12 |
-  | `decode` | 3 | 5 |
+  | `regex` | 13 | 14 |
+  | `decode` | 6 | 7 |
   | `entropy` | 1 | 2 |
-  | `extended` | 4 | 5 |
+  | `extended` | 7 | 7 |
 
   Update the table with the corpus whenever a gate changes.
 - `manual_review_priority` marks sensitive misses, especially credential

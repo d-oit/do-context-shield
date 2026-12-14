@@ -388,6 +388,7 @@ fn aba_check_digit(prefix: &str) -> char {
 fn input_for(kind: &str, value: &str) -> String {
     match kind {
         "passport" => format!("passport {value}"),
+        "date_of_birth" => format!("DOB {value}"),
         _ => value.to_owned(),
     }
 }
