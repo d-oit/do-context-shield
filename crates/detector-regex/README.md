@@ -22,3 +22,5 @@ detection-quality corpus; see
 - `us_drivers_license` — only the grouped `X1234-56789-01234` shape. Other state
   formats, such as an ungrouped letter-and-digit number, are not reported.
 - `iban` — only a checksum-valid ISO 13616 value.
+- `generic_secret` — an English or German label (`password`, `secret`, `token`,
+  `Passwort`, `Kennwort`, `Zugangstoken`, `Geheimnis`) with an assigned value.

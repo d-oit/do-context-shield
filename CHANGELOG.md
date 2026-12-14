@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `generic_secret` recognises German labels: `Passwort`, `Kennwort`,
+  `Zugangstoken`, and `Geheimnis` assignments are secrets too. The German
+  alternatives need no word boundary, so a compound such as
+  `Datenbankpasswort=…` matches; the English alternatives keep theirs, so
+  ordinary words that contain `key` or `token` do not. The case is gated as
+  `german_password_assignment`.
+
 - The regex detector keeps a `date_of_birth` candidate only next to a birth
   label (`dob`, `date of birth`, `birth date`, `birthdate`, `born`,
   `Geburtsdatum`, `geboren`) within 48 bytes on either side. `MM/DD/YYYY` is
@@ -42,26 +49,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The detection-quality corpus (`dcs-detector-quality-v7`, 35 cases) gates a
+- The detection-quality corpus (`dcs-detector-quality-v8`, 37 cases) gates a
   positive and a negative case for every local mode: `regex`, `decode`,
-  `entropy`, and `extended`. Eight negatives are gated — benign Base64 of
+  `entropy`, and `extended`. Nine negatives are gated — benign Base64 of
   ordinary prose, a 40-character commit hash, a synthetic tax identifier, a tax
-  identifier with separators, an IBAN with a bad checksum, an unlabelled
-  passport-shaped order code, an unlabelled release date, and a routing number
-  with a bad checksum — and no local mode may report any of them. A gate-matrix test fails if a mode
+  identifier with separators, an encoded tax identifier, an IBAN with a bad
+  checksum, an unlabelled passport-shaped order code, an unlabelled release
+  date, and a routing number with a bad checksum — and no local mode may report
+  any of them. A gate-matrix test fails if a mode
   loses its graded positive or negative, and scorer tests fail when an expected
   hit disappears or an extra prediction appears. The gate matrix is in
   `quality/README.md`.
 
 - The detection-quality corpus scores the `extended` preset, `decode`, and
-  `entropy` on the same revision (`dcs-detector-quality-v7`, 35 cases): a
+  `entropy` on the same revision (`dcs-detector-quality-v8`, 37 cases): a
   Base64-encoded credential, a standalone high-entropy token, a `+`-prefixed
-  phone number, a spaced German phone number, a labelled passport number, a
-  labelled birth date, a driver's licence number, and a synthetic routing number
-  were added and are gated for the modes that must report them. Measured on
-  this corpus: `extended` precision 1.000 / recall 0.941 against `regex` 1.000
-  / 0.933 and `decode` 1.000 / 0.938; only the glued-only residual remains as a
-  false negative, so the
+  phone number, a spaced German phone number, a German password assignment, a
+  labelled passport number, a labelled birth date, a driver's licence number,
+  and a synthetic routing number were added and are gated for the modes that
+  must report them. Measured on this corpus: `extended` precision 1.000 / recall
+  0.944 against `regex` 1.000 / 0.938 and `decode` 1.000 / 0.941; only the
+  glued-only residual remains as a false negative, so the
   preset adds encoded and unlabelled coverage without adding a false positive
   over `decode`. The report is in
   `docs/test-evidence/extended-preset-quality.md`.

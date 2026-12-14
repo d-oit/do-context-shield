@@ -1,4 +1,5 @@
 mod credentials;
+mod german_secrets;
 mod modern_credentials;
 
 use super::*;
