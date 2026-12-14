@@ -118,7 +118,8 @@ fn result_metadata_never_carries_raw_values() {
         .map(|entity| &input[entity.start..entity.end])
         .collect();
     assert!(matched.contains(&"alice@example.com"), "{result:?}");
-    assert!(matched.contains(&"1 555 123 4567"), "{result:?}");
+    // The phone span keeps the `+` country prefix, which the shape check needs.
+    assert!(matched.contains(&"+1 555 123 4567"), "{result:?}");
 
     // …but the result never repeats the matched text back to a caller.
     let rendered = format!("{result:?}");

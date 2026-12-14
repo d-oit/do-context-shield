@@ -25,7 +25,9 @@ pub(crate) const IPV6: &str = concat!(
 /// The order is part of the contract: for one identical span the overlap pass
 /// keeps the first entity pushed, so `db_credential` precedes `email`, and
 /// `ssn`, `credit_card`, and `us_bank_routing` precede the looser `phone` shape
-/// that also matches their text.
+/// that also matches their text. The `phone` shape admits a leading `+` so an
+/// unseparated E.164 number is reported with its country prefix; the detector
+/// then keeps only candidates the `phone_valid` shape check accepts.
 pub(crate) const SPECS: [(&str, &str, f32); 30] = [
     (
         "db_credential",
@@ -47,7 +49,11 @@ pub(crate) const SPECS: [(&str, &str, f32); 30] = [
     ("us_drivers_license", r"\b[A-Z]\d{4}-\d{5}-\d{5}\b", 0.90),
     ("credit_card", r"\b(?:\d[ -]*?){13,19}\b", 0.95),
     ("us_bank_routing", r"\b[0-3]\d{8}\b", 0.70),
-    ("phone", r"\b(?:\+?\d[\d ()-]{7,}\d)\b", 0.99),
+    (
+        "phone",
+        r"(?:\+\d[\d ()-]{7,}\d|\b\d[\d ()-]{7,}\d\b)",
+        0.99,
+    ),
     ("iban", r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b", 0.99),
     ("ipv4", r"\b(?:\d{1,3}\.){3}\d{1,3}\b", 0.99),
     (

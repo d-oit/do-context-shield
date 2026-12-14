@@ -55,6 +55,20 @@ fn detects_credit_card_with_luhn() {
 }
 
 #[test]
+fn rejects_repeated_digit_card_runs() {
+    let detector = RegexDetector;
+    // Luhn passes for a repeated digit; padding runs in identifiers are not
+    // card numbers, so a placeholder run reports nothing.
+    let entities = match detector.detect("ref 0000 0000 0000 0000 on file") {
+        Ok(value) => value,
+        Err(error) => panic!("unexpected error: {error}"),
+    };
+    assert!(entities.is_empty(), "{entities:?}");
+    assert!(card_valid("4111 1111 1111 1111"), "issued test number");
+    assert!(!card_valid("0000 0000 0000 0000"), "single repeated digit");
+}
+
+#[test]
 fn rejects_invalid_luhn() {
     let detector = RegexDetector;
     let entities = match detector.detect("4111 1111 1111 1112") {
@@ -65,6 +79,56 @@ fn rejects_invalid_luhn() {
         !entities.iter().any(|entity| entity.kind == "credit_card"),
         "{entities:?}"
     );
+}
+
+#[test]
+fn detects_phone_shapes() {
+    let detector = RegexDetector;
+    for input in [
+        "call +14155550123 today",
+        "call (415) 555-0123 today",
+        "call 415-555-0123 today",
+        "Rufnummer: 000-00000000.",
+    ] {
+        let entities = match detector.detect(input) {
+            Ok(value) => value,
+            Err(error) => panic!("unexpected error: {error}"),
+        };
+        assert_eq!(entities.len(), 1, "{input}: {entities:?}");
+        assert_eq!(entities[0].kind, "phone", "{input}: {entities:?}");
+    }
+}
+
+#[test]
+fn rejects_bare_digit_runs_as_phones() {
+    let detector = RegexDetector;
+    // A tax identifier, an invalid routing number, and a long reference have
+    // no phone-number shape (no `+` prefix and no separator), so they are not
+    // reported; the same digits with separators stay reportable.
+    for input in [
+        "Steuer-ID (synthetic): 00000000000",
+        "routing 021000022 on file",
+        "reference 20261214000123456789 on file",
+    ] {
+        let entities = match detector.detect(input) {
+            Ok(value) => value,
+            Err(error) => panic!("unexpected error: {error}"),
+        };
+        assert!(
+            !entities.iter().any(|entity| entity.kind == "phone"),
+            "{input}: {entities:?}"
+        );
+    }
+}
+
+#[test]
+fn phone_gate_rejects_identifier_shapes() {
+    assert!(phone_valid("+14155550123"), "E.164 with prefix");
+    assert!(phone_valid("415-555-0123"), "grouped digits");
+    assert!(phone_valid("000-00000000"), "German-style groups");
+    assert!(!phone_valid("00000000000"), "bare digit run");
+    assert!(!phone_valid("1234567890123456"), "16 digits exceed E.164");
+    assert!(!phone_valid("+1415555"), "fewer than 9 digits");
 }
 
 #[test]
@@ -110,8 +174,8 @@ fn detects_iban() {
         Ok(value) => value,
         Err(error) => panic!("unexpected error: {error}"),
     };
-    // Longest-span-wins: the IBAN beats the looser `phone` shape that also
-    // matches its digit groups.
+    // The IBAN span is reported; its digit groups carry no phone-number shape,
+    // so the looser `phone` matcher contributes nothing.
     assert_eq!(entities.len(), 1, "{entities:?}");
     assert_eq!(entities[0].kind, "iban");
     assert_eq!(entities[0].value, "DE89 3704 0044 0532 0130 00");
@@ -154,12 +218,9 @@ fn rejects_iban_with_a_bad_checksum() {
         Ok(value) => value,
         Err(error) => panic!("unexpected error: {error}"),
     };
-    // The digit groups may still surface as the looser `phone` shape, but the
-    // invalid account number must not be reported as an IBAN.
-    assert!(
-        !entities.iter().any(|entity| entity.kind == "iban"),
-        "{entities:?}"
-    );
+    // The invalid account number must not be reported as an IBAN, and its
+    // digit groups must not fall back to the looser `phone` shape.
+    assert!(entities.is_empty(), "{entities:?}");
 }
 
 #[test]
@@ -194,8 +255,8 @@ fn detects_jwt() {
 #[test]
 fn credit_card_vs_phone_overlap() {
     let detector = RegexDetector;
-    // The loose phone shape matches this span too; the more specific kind
-    // wins the equal-span tie in the overlap pass.
+    // A 16-digit card run exceeds the phone digit bound, so only the card
+    // survives.
     let entities = match detector.detect("pay 4111 1111 1111 1111 now") {
         Ok(value) => value,
         Err(error) => panic!("unexpected error: {error}"),

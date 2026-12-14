@@ -26,20 +26,26 @@ placeholders.
 - `gate_modes` selects modes whose case-level false positives or false
   negatives fail CI. The checked-in corpus gates deterministic regex cases, the
   decode and extended cases that need an encoded form, the entropy case that
-  needs an unlabelled high-entropy token, and two negatives (benign Base64 and
-  a commit hash) that no local mode may report; model-only categories and known
-  boundary gaps still contribute findings and metrics but are not silently
-  treated as regression-free.
+  needs an unlabelled high-entropy token, and four negatives (benign Base64, a
+  commit hash, a synthetic tax identifier, and an IBAN with a bad checksum,
+  where the last two also cover the digit groups) that no local mode may
+  report; model-only categories and known boundary gaps still contribute
+  findings and metrics but are not silently treated as regression-free.
+- A `phone` prediction needs a phone-number shape: 9 to 15 digits and either a
+  leading `+` or a separator between digit groups. A bare digit run is a
+  reference or document number, not a phone number. A card prediction needs a
+  Luhn-valid run with at least two distinct digits, so padding runs such as
+  `0000 0000 0000 0000` are not cards.
 - Every local mode must gate at least one case that expects a finding and one
   that expects none. `every_local_mode_gates_a_positive_and_a_negative_case`
   enforces this; the counts are:
 
   | Mode | Gated positives | Gated negatives |
   | --- | --- | --- |
-  | `regex` | 8 | 9 |
-  | `decode` | 1 | 2 |
+  | `regex` | 9 | 11 |
+  | `decode` | 2 | 4 |
   | `entropy` | 1 | 2 |
-  | `extended` | 2 | 2 |
+  | `extended` | 3 | 4 |
 
   Update the table with the corpus whenever a gate changes.
 - `manual_review_priority` marks sensitive misses, especially credential

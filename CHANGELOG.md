@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The regex detector keeps a `phone` candidate only with a phone-number shape:
+  9 to 15 digits and either a leading `+` or a separator between digit groups.
+  A bare digit run is treated as an identifier, so the synthetic tax identifier
+  and the digit groups of an invalid IBAN stop being reported as phones. The
+  same run exposed that those groups pass Luhn, so a `credit_card` candidate now
+  needs a Luhn-valid run with at least two distinct digits; a run of one
+  repeated digit is padding, not a card. Both cases are now gated in the
+  `dcs-detector-quality-v4` corpus, where `regex`, `decode`, and `extended`
+  precision rises from 0.800/0.818/0.833 to 1.000 with recall unchanged.
+
 - Overlap resolution (`resolve_overlaps`, used by the regex detector and
   pipeline validation) keeps a start index above 256 candidates instead of
   comparing every candidate with every kept span: 10,000 disjoint spans drop
@@ -19,23 +29,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The detection-quality corpus (`dcs-detector-quality-v3`, 25 cases) gates a
+- The detection-quality corpus (`dcs-detector-quality-v4`, 26 cases) gates a
   positive and a negative case for every local mode: `regex`, `decode`,
-  `entropy`, and `extended`. Two negatives were added — benign Base64 of
-  ordinary prose and a 40-character commit hash — and no local mode may report
-  either. A gate-matrix test fails if a mode loses its graded positive or
-  negative, and scorer tests fail when an expected hit disappears or an extra
-  prediction appears. The gate matrix is in `quality/README.md`.
+  `entropy`, and `extended`. Four negatives are gated — benign Base64 of
+  ordinary prose, a 40-character commit hash, a synthetic tax identifier, and
+  an IBAN with a bad checksum — and no local mode may report any of them. A
+  gate-matrix test fails if a mode loses its graded positive or negative, and
+  scorer tests fail when an expected hit disappears or an extra prediction
+  appears. The gate matrix is in `quality/README.md`.
 
 - The detection-quality corpus scores the `extended` preset, `decode`, and
-  `entropy` on the same revision (`dcs-detector-quality-v2`, 23 cases): two
-  cases were added — a Base64-encoded credential and a standalone high-entropy
-  token — and are gated for the modes that must report them. Measured on this
-  corpus: `extended` precision 0.833 / recall 0.909 against `regex` 0.800 /
-  0.889 and `decode` 0.818 / 0.900; the two `phone` false positives and the
-  glued-only residual are shared, so the preset adds encoded and unlabelled
-  coverage without adding a false positive over `decode`. The report is in
-  `docs/test-evidence/extended-preset-quality.md`.
+  `entropy` on the same revision (`dcs-detector-quality-v4`, 26 cases): a
+  Base64-encoded credential, a standalone high-entropy token, and a
+  `+`-prefixed phone number were added and are gated for the modes that must
+  report them. Measured on this corpus: `extended` precision 1.000 / recall
+  0.917 against `regex` 1.000 / 0.900 and `decode` 1.000 / 0.909; only the
+  glued-only residual remains as a false negative, so the preset adds encoded
+  and unlabelled coverage without adding a false positive over `decode`. The
+  report is in `docs/test-evidence/extended-preset-quality.md`.
 
 - `--detector extended` merges structured identifiers, their single-level
   encoded forms, and high-entropy credential shapes in one pass (issue #263).
