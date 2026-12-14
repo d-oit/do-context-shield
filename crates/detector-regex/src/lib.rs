@@ -27,19 +27,38 @@ impl Detector for RegexDetector {
         // A long digit run is only a card candidate until its checksum
         // passes, a 9-digit run is only a routing candidate until the ABA
         // checksum passes, a dotted quad only after every octet fits a byte,
-        // and an IBAN-shaped string only after the ISO 13616 mod-97 check;
-        // the loose matchers cannot express any of these.
+        // an IBAN-shaped string only after the ISO 13616 mod-97 check, and a
+        // separated digit run only when it has a phone-number shape; the loose
+        // matchers cannot express any of these.
         entities.retain(|entity| {
-            (entity.kind != "credit_card" || luhn_valid(&entity.value))
+            (entity.kind != "credit_card" || card_valid(&entity.value))
                 && (entity.kind != "us_bank_routing" || aba_valid(&entity.value))
                 && (entity.kind != "ipv4" || ipv4_valid(&entity.value))
                 && (entity.kind != "iban" || iban_valid(&entity.value))
+                && (entity.kind != "phone" || phone_valid(&entity.value))
         });
 
         // Longest-span-wins via the shared rule: equal-length ties keep the
         // SPECS order the entities were pushed in.
         Ok(resolve_overlaps(entities))
     }
+}
+
+/// Whether `value` is a plausible payment-card number.
+///
+/// Luhn passes for any single repeated digit (all zeros included), so the
+/// placeholder and padding runs that appear in identifiers and IBAN digit
+/// groups would otherwise be reported as cards. A card needs a Luhn-valid
+/// digit run that contains at least two distinct digits.
+fn card_valid(value: &str) -> bool {
+    if !luhn_valid(value) {
+        return false;
+    }
+    let mut digits = value.bytes().filter(u8::is_ascii_digit);
+    let Some(first) = digits.next() else {
+        return false;
+    };
+    digits.any(|digit| digit != first)
 }
 
 /// Whether `value` is a digit run (spaces and hyphens ignored) with a valid
@@ -87,6 +106,25 @@ fn aba_valid(value: &str) -> bool {
         .map(|(&byte, weight)| u32::from(byte - b'0') * weight)
         .sum::<u32>();
     sum % 10 == 0
+}
+
+/// Whether `value` has a phone-number shape.
+///
+/// The source pattern also covers tax identifiers, order references, and the
+/// digit groups of an invalid IBAN, so a candidate is accepted only when it
+/// carries a phone-number form: 9 to 15 digits (the E.164 maximum) plus either
+/// a leading `+` country code or a separator between digit groups. A bare
+/// digit run is an identifier, not a phone number: the same digits without a
+/// separator are indistinguishable from an account or document number.
+fn phone_valid(value: &str) -> bool {
+    let digits = value.bytes().filter(u8::is_ascii_digit).count();
+    if !(9..=15).contains(&digits) {
+        return false;
+    }
+    value.starts_with('+')
+        || value
+            .bytes()
+            .any(|byte| byte == b' ' || byte == b'-' || byte == b'.')
 }
 
 /// Whether `value` is four dot-separated decimal octets, each in `0..=255`.

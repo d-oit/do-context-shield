@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "dcs-detector-quality-v3",
+  "revision": "dcs-detector-quality-v4",
   "license": "CC0-1.0",
   "provenance": "Maintainer-authored synthetic examples only; no external corpus, customer records, or production credentials. Email addresses use example.com, database hosts use example.test, and account-shaped tokens and identifiers are explicitly non-issued test strings.",
   "span_unit": "unicode_scalar_values_zero_based_half_open",
@@ -51,6 +51,15 @@
       ]
     },
     {
+      "id": "phone_e164_reserved_prefix",
+      "category": "phone",
+      "text": "Call +14155550123 for the synthetic demo.",
+      "gate_modes": ["regex", "decode", "extended"],
+      "entities": [
+        {"kind": "phone", "surface": "+14155550123", "start_char": 5, "end_char": 17, "modes": ["regex", "decode", "extended", "hybrid"]}
+      ]
+    },
+    {
       "id": "phone_german_placeholder",
       "category": "phone",
       "text": "Rufnummer: 000-00000000.",
@@ -73,7 +82,7 @@
       "id": "iban_invalid_checksum_negative",
       "category": "iban",
       "text": "Prüfen: DE36 0000 0000 0000 0000 01 (synthetic).",
-      "gate_modes": [],
+      "gate_modes": ["regex", "decode", "extended"],
       "manual_review_priority": "identity",
       "entities": []
     },
@@ -81,7 +90,7 @@
       "id": "german_tax_identifier_placeholder",
       "category": "german_identifier",
       "text": "Steuer-ID (synthetic): 00000000000",
-      "gate_modes": [],
+      "gate_modes": ["regex", "decode", "extended"],
       "manual_review_priority": "identity",
       "entities": [
         {"kind": "tax_id", "surface": "00000000000", "start_char": 23, "end_char": 34, "modes": ["gliner2", "hybrid"]}
