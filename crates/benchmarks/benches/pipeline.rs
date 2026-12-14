@@ -10,7 +10,7 @@ use do_context_shield_detector_extended::ExtendedDetector;
 use do_context_shield_detector_hybrid::HybridDetector;
 use do_context_shield_detector_regex::RegexDetector;
 use do_context_shield_plugin_api::{
-    Detector, Policy, ProcessingContext, ScopeId, Transformer, Vault,
+    Detector, Entity, Policy, ProcessingContext, ScopeId, Transformer, Vault, resolve_overlaps,
 };
 use do_context_shield_plugin_process::{ProcessCommand, ProcessConfig, ProcessDetector};
 use do_context_shield_policy_default::DefaultPolicy;
@@ -64,6 +64,58 @@ fn regex_and_hybrid(c: &mut Criterion) {
                 Err(error) => panic!("entropy benchmark failed: {error}"),
             });
         });
+    }
+    group.finish();
+}
+
+/// Synthetic span shapes for the shared overlap resolution: disjoint spans
+/// (the case where a pairwise scan is quadratic), fully nested spans, equal
+/// lengths that overlap their neighbours, and partial overlaps.
+fn span_shapes(count: usize) -> Vec<(&'static str, Vec<Entity>)> {
+    let mut disjoint = Vec::with_capacity(count);
+    let mut nested = Vec::with_capacity(count);
+    let mut equal = Vec::with_capacity(count);
+    let mut partial = Vec::with_capacity(count);
+    for index in 0..count {
+        let offset = index * 12;
+        disjoint.push(entity(offset, offset + 5));
+        nested.push(entity(offset, offset + 40));
+        equal.push(entity(offset, offset + 5));
+        partial.push(entity(offset, offset + 8));
+    }
+    vec![
+        ("disjoint", disjoint),
+        ("nested", nested),
+        ("equal", equal),
+        ("partial", partial),
+    ]
+}
+
+fn entity(start: usize, end: usize) -> Entity {
+    Entity {
+        kind: String::from("synthetic_span"),
+        start,
+        end,
+        value: String::from("synthetic"),
+        confidence: 1.0,
+    }
+}
+
+fn span_resolution(c: &mut Criterion) {
+    let mut group = c.benchmark_group("spans");
+    for count in [16usize, 256, 1_024, 10_000] {
+        for (shape, entities) in span_shapes(count) {
+            group.throughput(Throughput::Elements(entities.len() as u64));
+            group.bench_with_input(BenchmarkId::new(shape, count), &entities, |b, input| {
+                // The call consumes its input, so the clone is setup: it stays
+                // out of the timing to measure the overlap resolution itself.
+                b.iter_batched(
+                    || input.clone(),
+                    |input| resolve_overlaps(black_box(input)),
+                    criterion::BatchSize::SmallInput,
+                );
+            });
+        }
     }
     group.finish();
 }
@@ -227,6 +279,7 @@ fn process_overhead(_c: &mut Criterion) {}
 criterion_group!(
     benches,
     regex_and_hybrid,
+    span_resolution,
     policy_planning,
     transformation_and_vault,
     process_overhead

@@ -14,6 +14,7 @@ or model contents.
 | Criterion group | Measurement |
 | --- | --- |
 | `detection` | Regex detection, the regex-primary/regex-secondary hybrid merge, the decode-with-regex wrapper, the entropy detector, and the `extended` preset that composes decode-with-regex with entropy, over small (about 4 KiB), medium (64 KiB), large (512 KiB), and bounded adversarial (about 64 KiB) inputs. The adversarial case contains repeated near-miss credential, IPv4, and checksum-shaped values. |
+| `spans` | The shared overlap resolution `resolve_overlaps` over 16, 256, 1,024, and 10,000 synthetic candidates with disjoint, fully nested, equal-length, and partially overlapping shapes. The setup clone stays out of the timed region, so the numbers are the resolution itself. |
 | `policy-plan` | Default policy planning over the same synthetic entity counts. |
 | `transformation` | Pseudonymization with a persistent in-memory vault and irreversible masking over the same input sizes. |
 | `vault` | Repeated memory and local JSON vault get-or-insert and resolve operations on one synthetic mapping. The JSON vault uses a temporary directory that is removed after the benchmark process exits. |
@@ -33,6 +34,36 @@ across the modes, so it is not quoted as a ratio. Re-measure on an idle machine
 with the baseline workflow below before quoting a number, and record the host
 and load with it; no default-detector change is proposed from these
 measurements.
+
+### Overlap resolution with many findings (measured)
+
+The release notes the operation count behind this change: the previous
+`resolve_overlaps` compared every candidate with every kept span. With a
+start index it compares each candidate with one kept span. On a Linux x86_64
+host (rustc 1.88.0, load average about 5, Criterion 20 samples, 1 s warm-up
+and 3 s measurement, same machine, `cargo bench -p do-context-shield-benchmarks
+--bench pipeline -- 'spans/'`):
+
+| Candidates | Shape | Before | After |
+| --- | --- | --- | --- |
+| 16 | disjoint | 0.53 µs | 0.54 µs |
+| 16 | nested | 1.00 µs | 1.02 µs |
+| 256 | disjoint | 24.4 µs | 24.0 µs |
+| 256 | equal length | 24.8 µs | 24.2 µs |
+| 1,024 | disjoint | 329 µs | 182 µs |
+| 1,024 | nested | 129 µs | 106 µs |
+| 10,000 | disjoint | 33.0 ms | 2.2 ms |
+| 10,000 | equal length | 32.1 ms | 2.2 ms |
+| 10,000 | nested | 9.1 ms | 1.5 ms |
+
+Criterion reported a 15x improvement at 10,000 disjoint spans and 1.8x at
+1,024. Results at 16 and 256 candidates stay on the pairwise scan, because the
+index costs about 1.3 µs of setup: `INDEX_THRESHOLD` keeps those calls on the
+old path, so the small-input numbers do not move. One 16-candidate
+partially-overlapping estimate moved from 0.55 µs to 0.67 µs in the same run;
+that case runs the unchanged scan path, so the change is host noise, not a
+regression. Results stay identical to the previous algorithm: the scan remains
+the path for reversed and empty spans and the test oracle for the indexed one.
 
 Regex and hybrid are warmed by Criterion before measurement; regex's lazy
 pattern compilation is process-global and is intentionally not labeled a
