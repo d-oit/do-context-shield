@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The regex detector keeps a `date_of_birth` candidate only next to a birth
+  label (`dob`, `date of birth`, `birth date`, `birthdate`, `born`,
+  `Geburtsdatum`, `geboren`) within 48 bytes on either side. `MM/DD/YYYY` is
+  every date, so a release date or a log timestamp is no longer reported as a
+  birth date. The case is gated in the `dcs-detector-quality-v6` corpus.
+
 - The regex detector keeps a `passport` candidate only next to a passport
   label (`passport`, `pass no`, `Reisepass`, `Reisedokument`, `travel document`)
   within 48 bytes on either side. A passport number has no checksum and no
@@ -36,23 +42,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The detection-quality corpus (`dcs-detector-quality-v5`, 28 cases) gates a
+- The detection-quality corpus (`dcs-detector-quality-v6`, 33 cases) gates a
   positive and a negative case for every local mode: `regex`, `decode`,
-  `entropy`, and `extended`. Five negatives are gated — benign Base64 of
+  `entropy`, and `extended`. Seven negatives are gated — benign Base64 of
   ordinary prose, a 40-character commit hash, a synthetic tax identifier, an
-  IBAN with a bad checksum, and an unlabelled passport-shaped order code — and
-  no local mode may report any of them. A gate-matrix test fails if a mode
+  IBAN with a bad checksum, an unlabelled passport-shaped order code, an
+  unlabelled release date, and a routing number with a bad checksum — and no
+  local mode may report any of them. A gate-matrix test fails if a mode
   loses its graded positive or negative, and scorer tests fail when an expected
   hit disappears or an extra prediction appears. The gate matrix is in
   `quality/README.md`.
 
 - The detection-quality corpus scores the `extended` preset, `decode`, and
-  `entropy` on the same revision (`dcs-detector-quality-v5`, 28 cases): a
+  `entropy` on the same revision (`dcs-detector-quality-v6`, 33 cases): a
   Base64-encoded credential, a standalone high-entropy token, a `+`-prefixed
-  phone number, and a labelled passport number were added and are gated for the
-  modes that must report them. Measured on this corpus: `extended` precision
-  1.000 / recall 0.923 against `regex` 1.000 / 0.909 and `decode` 1.000 /
-  0.917; only the glued-only residual remains as a false negative, so the
+  phone number, a labelled passport number, a labelled birth date, a driver's
+  licence number, and a synthetic routing number were added and are gated for
+  the modes that must report them. Measured on this corpus: `extended`
+  precision 1.000 / recall 0.938 against `regex` 1.000 / 0.929 and `decode`
+  1.000 / 0.933; only the glued-only residual remains as a false negative, so the
   preset adds encoded and unlabelled coverage without adding a false positive
   over `decode`. The report is in
   `docs/test-evidence/extended-preset-quality.md`.

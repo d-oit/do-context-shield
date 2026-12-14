@@ -90,7 +90,7 @@
     "category": "architecture-constraint"
   },
   {
-    "invariant": "GLiNER2 stays behind the opt-in gliner2 feature, requires a local model directory, and fails closed without one — including a single-file export whose `config.json` is missing or carries no usable `id2label` map, which would otherwise decode every token as `O` and report zero entities",
+    "invariant": "GLiNER2 stays behind the opt-in gliner2 feature, requires a local model directory, and fails closed without one \u2014 including a single-file export whose `config.json` is missing or carries no usable `id2label` map, which would otherwise decode every token as `O` and report zero entities",
     "rationale": "Heavy ONNX dependencies must not burden the default build, models are never fetched automatically, and a misconfigured export must never look like a clean scan",
     "sensor": "cargo test -p do-context-shield-detector-gliner2 --features gliner2 (feature tests: id2label fail-closed, layout rejection; the Linux CI job runs them via --all-features) + cargo check -p do-context-shield-detector-gliner2 --features gliner2 (feature build; not part of the default suite)",
     "category": "architecture-constraint"
@@ -138,7 +138,7 @@
     "category": "security-contract"
   },
   {
-    "invariant": "Recipient-aware default policy enforces GDPR/jurisdiction data categories: special-category data addressed to a non-local recipient blocks while `jurisdiction` is unset (external and unknown recipients always block; a trusted recipient blocks only without a declared jurisdiction), unknown recipients block non-secret data except when it is explicitly declared non-personal, and `purpose` is forwarded intent the default policy never reads — it cannot loosen a decision",
+    "invariant": "Recipient-aware default policy enforces GDPR/jurisdiction data categories: special-category data addressed to a non-local recipient blocks while `jurisdiction` is unset (external and unknown recipients always block; a trusted recipient blocks only without a declared jurisdiction), unknown recipients block non-secret data except when it is explicitly declared non-personal, and `purpose` is forwarded intent the default policy never reads \u2014 it cannot loosen a decision",
     "rationale": "Fail-closed boundary prevents sensitive personal data from leaking to unvetted recipients; an unset jurisdiction is unknown, and context fields that were validated and carried through every adapter but ignored made `--jurisdiction`/`--purpose` look enforced when they were not",
     "sensor": "cargo test -p do-context-shield-policy-default -p do-context-shield-core + cargo test -p do-context-shield --test cli_context (special_category_to_trusted_without_jurisdiction_blocks, special_category_to_trusted_with_a_jurisdiction_pseudonymizes, purpose_alone_never_loosens)",
     "category": "security-contract"
@@ -269,7 +269,6 @@
     "sensor": "cargo test -p do-context-shield (tests/cli_process_plugins.rs, tests/cli_context.rs, tests/cli_config.rs, tests/cli_errors.rs, tests/cli_sanitize.rs)",
     "category": "architecture-constraint"
   },
-
   {
     "invariant": "The optional OpenCode V2 egress adapter sanitizes every supported context string before dispatch and locks structural strings only at schema-defined paths (generic property names such as `name` do not exempt their values), scopes vault mappings by OpenCode session ID, exposes no restore tool, ignores ambient `DO_CONTEXT_SHIELD_*` settings, and on session deletion/unload blocks new hooks, drains in-flight context work, then forgets mappings; it fails closed on unsupported context, invalid options, sanitizer failure, or failed lifecycle monitoring and is not a universal network proxy",
     "rationale": "OpenCode plugins are optional and hook-scoped; broad key-name exemptions can leave sensitive values in model input, an inherited jurisdiction can alter policy when the adapter omitted it, and forgetting before an in-flight sanitize drains can recreate mappings after deletion, so the sensor covers context, lifecycle ordering, and the stated limits",
@@ -319,14 +318,14 @@
     "category": "workflow-rule"
   },
   {
-    "invariant": "The effective-configuration diagnostic (`do-context-shield config`) reports only whitelisted settings — validated plugin and vault names, enforcement-context values, numeric limits, and presence booleans — each with the layer that supplied it; raw process commands, filesystem paths, key material, and free-form `purpose` values never appear in its output, and the effective vault plus the contradictory-selection failure come from the same classifier the executing commands use",
+    "invariant": "The effective-configuration diagnostic (`do-context-shield config`) reports only whitelisted settings \u2014 validated plugin and vault names, enforcement-context values, numeric limits, and presence booleans \u2014 each with the layer that supplied it; raw process commands, filesystem paths, key material, and free-form `purpose` values never appear in its output, and the effective vault plus the contradictory-selection failure come from the same classifier the executing commands use",
     "rationale": "The report is designed to be pasted into an agent context, so any path, command line, key location, or free-form purpose text would leak operational detail that the four-layer precedence inspection does not need; a second copy of the vault-selection rules would let the report claim a vault the runtime refuses",
     "sensor": "cargo test -p do-context-shield --test cli_config_diag",
     "category": "security-contract"
   },
   {
     "invariant": "Batch vault access (`Vault::resolve_many` for `restore`, `Vault::get_or_insert_many` for the pseudonymizing transformer) works against one authoritative snapshot per call, and no snapshot or per-item result is cached across calls: a scope deletion performed by another process between two calls stays visible to the second one",
-    "rationale": "Both per-item paths re-read and re-wrote the whole JSON vault once per placeholder (measured with 5 000 mappings: ~9 ms per token to restore, ~15 ms per new entity to sanitize, i.e. 4.5 s for 500 tokens and ~3 s for 200 entities), while a cross-call cache would hide external forget/revocation — the batches fix the cost without trading away visibility (measured after: 8 ms for 500 tokens, 52 ms for 200 entities)",
+    "rationale": "Both per-item paths re-read and re-wrote the whole JSON vault once per placeholder (measured with 5 000 mappings: ~9 ms per token to restore, ~15 ms per new entity to sanitize, i.e. 4.5 s for 500 tokens and ~3 s for 200 entities), while a cross-call cache would hide external forget/revocation \u2014 the batches fix the cost without trading away visibility (measured after: 8 ms for 500 tokens, 52 ms for 200 entities)",
     "sensor": "cargo test -p do-context-shield-vault-json + cargo test -p do-context-shield-vault-memory + cargo test -p do-context-shield-core + cargo test -p do-context-shield-transformer-pseudonymize",
     "category": "architecture-constraint"
   },
@@ -355,7 +354,7 @@
     "category": "security-contract"
   },
   {
-    "invariant": "The opt-in `matrix` policy (`crates/policy-matrix`) never loosens the boundary: secret-kind and judge-`Secret` entities always redact under every purpose rule; unknown recipients block every non-secret entity except `non_personal` data; special-category data to external/unknown recipients blocks; and adequacy is a pair decision — an unset origin or a destination that is neither the origin itself nor a member of `adequate_jurisdictions` blocks special-category data to a trusted recipient, so an unconfigured matrix is never looser than the default policy; country codes are case-normalized",
+    "invariant": "The opt-in `matrix` policy (`crates/policy-matrix`) never loosens the boundary: secret-kind and judge-`Secret` entities always redact under every purpose rule; unknown recipients block every non-secret entity except `non_personal` data; special-category data to external/unknown recipients blocks; and adequacy is a pair decision \u2014 an unset origin or a destination that is neither the origin itself nor a member of `adequate_jurisdictions` blocks special-category data to a trusted recipient, so an unconfigured matrix is never looser than the default policy; country codes are case-normalized",
     "rationale": "The matrix encodes the jurisdiction-pairing and purpose-mapping decisions the conservative default deliberately refuses to guess, so an operator-declared policy must fail closed on every incomplete pair rather than read as enforced while leaving special-category transfers unguarded; the `origin` field and `enforce_adequacy_for_trusted` default previously made an unconfigured matrix silently permit trusted-recipient transfers",
     "sensor": "cargo test -p do-context-shield-policy-matrix + cargo test -p do-context-shield --test cli_policy_matrix",
     "category": "security-contract"
@@ -428,18 +427,18 @@
   },
   {
     "invariant": "Fuzzing and mutation testing are scheduled or manually dispatched only and never a pull-request merge gate; the PR-time gate is the fuzz-check job, which compiles the targets and runs the seed tests",
-    "rationale": "Full fuzz and mutation runs are heavy — a workspace-scoped manual mutation dispatch measured 511 mutants in 8–16 minutes per shard on two cores, and the test scope changes the numbers materially — and do not belong on every PR; every mutant must be tested against the whole workspace (`--test-workspace true`), because cargo-mutants' default (`TestPackages::Mutated`) runs only the mutated package's own tests and a mutant whose coverage lives in a consumer crate would survive falsely (privacy-core asserts the `plugin-api::validate_judgments` paths), with the mutant list sharded so each job stays inside its timeout; missed mutants (exit 2) and mutant test timeouts (exit 3) are test-gap signals that must only warn, while tool or setup failures (1 usage, 4 baseline failed, 5/6 diff filters, 70 internal) fail the job, so the signal is never silently skipped",
+    "rationale": "Full fuzz and mutation runs are heavy \u2014 a workspace-scoped manual mutation dispatch measured 511 mutants in 8\u201316 minutes per shard on two cores, and the test scope changes the numbers materially \u2014 and do not belong on every PR; every mutant must be tested against the whole workspace (`--test-workspace true`), because cargo-mutants' default (`TestPackages::Mutated`) runs only the mutated package's own tests and a mutant whose coverage lives in a consumer crate would survive falsely (privacy-core asserts the `plugin-api::validate_judgments` paths), with the mutant list sharded so each job stays inside its timeout; missed mutants (exit 2) and mutant test timeouts (exit 3) are test-gap signals that must only warn, while tool or setup failures (1 usage, 4 baseline failed, 5/6 diff filters, 70 internal) fail the job, so the signal is never silently skipped",
     "sensor": "review-only (workflow triggers in .github/workflows/fuzz.yml and mutants.yml; fuzz-check compile gate in ci.yml)",
     "category": "workflow-rule"
   },
   {
-    "invariant": "A successful `sanitize` never returns text that still contains a value the plan removes: every plan decision must carry the same kind, span, and value as the detected entity it decides (a substituted value is rejected before transformation), and after transformation every `Redact`/`Pseudonymize` entity's value must be gone — a `Keep` on another entity carrying the same bytes does not exempt it — with the pipeline failing closed otherwise, so an undetected duplicate (a token glued to a word character, a copy hidden past a declared width) cannot leave the boundary as raw text",
+    "invariant": "A successful `sanitize` never returns text that still contains a value the plan removes: every plan decision must carry the same kind, span, and value as the detected entity it decides (a substituted value is rejected before transformation), and after transformation every `Redact`/`Pseudonymize` entity's value must be gone \u2014 a `Keep` on another entity carrying the same bytes does not exempt it \u2014 with the pipeline failing closed otherwise, so an undetected duplicate (a token glued to a word character, a copy hidden past a declared width) cannot leave the boundary as raw text",
     "rationale": "Regex detection is boundary- and width-based, so a second copy of a secret can sit just outside every detectable span, and replacing only the detected span would emit the original value as sanitized output. The process transformer already enforced this on its own output; enforcing it centrally makes the promise hold for built-in transformers too. The plan's value is validated because the postcondition reads it, and a keep alias is no exemption because a detector labelling one secret under both a secret and a non-secret kind would otherwise return the raw value; the refusal names the kind without echoing the value",
     "sensor": "cargo test -p do-context-shield-core (tests::redaction: glued duplicate, digit-glued duplicate, undetected pseudonymized copy, kept-value control, keep-alias refusal; tests::policy: substituted value) + cargo test --manifest-path fuzz/Cargo.toml --locked --test seed_corpus (sanitize_seed_fails_closed_when_a_copy_survives) + the fuzz_sanitize_pipeline target in the scheduled fuzz.yml matrix",
     "category": "security-contract"
   },
   {
-    "invariant": "A persisted JSON vault file that cannot be parsed is refused with a typed error and left byte-for-byte unchanged — never rewritten into an empty vault — and every token the vault mints round-trips: it resolves in the minting instance, from a fresh instance over the same file, and stops resolving after `delete_scope`",
+    "invariant": "A persisted JSON vault file that cannot be parsed is refused with a typed error and left byte-for-byte unchanged \u2014 never rewritten into an empty vault \u2014 and every token the vault mints round-trips: it resolves in the minting instance, from a fresh instance over the same file, and stops resolving after `delete_scope`",
     "rationale": "Silently starting over on an unreadable file would both invent data and destroy whatever the operator had persisted, and a token that fails to resolve (or keeps resolving after deletion) breaks restore and erasure; the fuzz target discarded every operation result, so none of these properties were asserted",
     "sensor": "cargo test --manifest-path fuzz/Cargo.toml --locked --test seed_corpus (vault_seeds_pin_parse_errors_and_round_trips) + the fuzz_vault_json target in the scheduled fuzz.yml matrix",
     "category": "security-contract"
@@ -475,7 +474,7 @@
     "category": "security-contract"
   },
   {
-    "invariant": "MCP method parameters are validated against a per-method schema before dispatch (tools/call requires a bounded non-empty name and an object arguments value; discover/list/initialize accept only their fields plus _meta), params._meta must be an object, and clientInfo — when supplied — must be an object with non-empty bounded name and version strings but is informational only, never used for authorization, tool selection, or policy",
+    "invariant": "MCP method parameters are validated against a per-method schema before dispatch (tools/call requires a bounded non-empty name and an object arguments value; discover/list/initialize accept only their fields plus _meta), params._meta must be an object, and clientInfo \u2014 when supplied \u2014 must be an object with non-empty bounded name and version strings but is informational only, never used for authorization, tool selection, or policy",
     "rationale": "The generic request validator only checked that params was an object, so malformed metadata and wrong parameter shapes could reach dispatch; validating the schema before dispatch guarantees a rejected request produces no sanitizer, vault, plugin, or audit side effects, and treating client identity as informational prevents a client from influencing enforcement",
     "sensor": "crates/mcp-server/src/handle/tests/protocol_params.rs",
     "category": "security-contract"
@@ -581,5 +580,11 @@
     "rationale": "The publish rehearsal intentionally treats unpublished versions as ready to publish and is not a completeness proof. An explicit registry check makes existing release coverage verifiable without triggering publication or changing release assets.",
     "sensor": "python3 tests/test_crates_io_versions.py and release-preflight sensor (scripts/check-release-preflight.sh --check-registry)",
     "category": "workflow-rule"
+  },
+  {
+    "invariant": "A regex candidate for an ambiguous shape is reported only with the property that separates it from an ordinary identifier: a phone-number shape, a Luhn-valid card run with two distinct digits, a nearby passport label, or a nearby birth label",
+    "rationale": "These shapes also match tax identifiers, padding runs, order references, and release dates; without the extra condition the detector reports ordinary data as personal data",
+    "sensor": "cargo test -p do-context-shield-detector-regex (phone_gate_rejects_identifier_shapes, rejects_repeated_digit_card_runs, rejects_unlabelled_passport_shaped_codes, rejects_unlabelled_dates_as_birth_dates) && cargo test -p do-context-shield --test detection_quality",
+    "category": "security-contract"
   }
 ]

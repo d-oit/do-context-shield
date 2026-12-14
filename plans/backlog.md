@@ -22,3 +22,10 @@ The do-harness task runtime (`.do-harness/agent_state.db`, `do-harness task list
 - **Risk**: a credential occurrence that never matches a detector boundary can remain raw; the central redaction postcondition cannot check a value that was never detected. This is an explicit limitation, not an implementation task under the current hold decision.
 - **OWASP cross-reference**: This held detection gap is a partial LLM02:2026 coverage item in the [crosswalk](../docs/owasp-llm-2026.md); the current hold decision remains unchanged.
 - **Evidence**: the 2026-10-20 workspace mutation re-dispatch recorded zero missed mutants, but mutation scores do not prove security and do not resolve this residual. See the [decision record](../docs/decisions/2026-10-20-glued-only-secret-detection.md) and [mutation/fuzz evidence](../docs/test-evidence/mutation-fuzz-runs.md).
+
+### Ambiguous shapes need a label or a checksum
+
+- **Status**: residual-risk
+- **Risk**: the `phone`, `credit_card`, `passport`, and `date_of_birth` candidates are admitted only with an extra property, so the excluded values stay raw. Not reported: an unseparated 9-to-15 digit run without a `+` (for example `4155550123`), a passport number with no label within 48 bytes, a date with no birth label within 48 bytes, and a second nearby date that shares one birth label. A user can always correct a missed value by adding a label, but the detector does not guess.
+- **Why it stays**: each shape is also an ordinary identifier — a tax number, a padding run, an order reference, or a release date. Reporting them all put two false positives on the quality corpus and would have reported a padded digit run as a card.
+- **Evidence**: measured on corpus revision `dcs-detector-quality-v6` (33 cases): 0 false positives in `regex`, `decode`, `entropy`, and `extended`; recall 0.929 / 0.933 / 1.000 / 0.938. Every gate has a graded positive and negative case. See the [decision record](../docs/decisions/2026-12-14-shape-gate-tradeoffs.md) and [quality evidence](../docs/test-evidence/extended-preset-quality.md).

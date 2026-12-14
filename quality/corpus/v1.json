@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "dcs-detector-quality-v5",
+  "revision": "dcs-detector-quality-v6",
   "license": "CC0-1.0",
   "provenance": "Maintainer-authored synthetic examples only; no external corpus, customer records, or production credentials. Email addresses use example.com, database hosts use example.test, and account-shaped tokens and identifiers are explicitly non-issued test strings.",
   "span_unit": "unicode_scalar_values_zero_based_half_open",
@@ -83,6 +83,47 @@
       "id": "unlabelled_passport_shaped_code_negative",
       "category": "negative_identifier",
       "text": "Order A1234567 shipped today.",
+      "gate_modes": ["regex", "decode", "extended"],
+      "entities": []
+    },
+    {
+      "id": "date_of_birth_with_label",
+      "category": "date_of_birth",
+      "text": "DOB: 01/15/1990 (synthetic).",
+      "gate_modes": ["regex", "decode", "extended"],
+      "entities": [
+        {"kind": "date_of_birth", "surface": "01/15/1990", "start_char": 5, "end_char": 15, "modes": ["regex", "decode", "extended", "hybrid"]}
+      ]
+    },
+    {
+      "id": "unlabelled_release_date_negative",
+      "category": "negative_date",
+      "text": "Release 03/15/2024 shipped today.",
+      "gate_modes": ["regex", "decode", "extended"],
+      "entities": []
+    },
+    {
+      "id": "us_drivers_license_placeholder",
+      "category": "us_drivers_license",
+      "text": "License W1234-56789-01234 (synthetic).",
+      "gate_modes": ["regex", "decode", "extended"],
+      "entities": [
+        {"kind": "us_drivers_license", "surface": "W1234-56789-01234", "start_char": 8, "end_char": 25, "modes": ["regex", "decode", "extended", "hybrid"]}
+      ]
+    },
+    {
+      "id": "us_bank_routing_synthetic_valid",
+      "category": "us_bank_routing",
+      "text": "Routing 001234561 (synthetic).",
+      "gate_modes": ["regex", "decode", "extended"],
+      "entities": [
+        {"kind": "us_bank_routing", "surface": "001234561", "start_char": 8, "end_char": 17, "modes": ["regex", "decode", "extended", "hybrid"]}
+      ]
+    },
+    {
+      "id": "us_bank_routing_invalid_checksum_negative",
+      "category": "us_bank_routing",
+      "text": "Routing 021000022 (synthetic).",
       "gate_modes": ["regex", "decode", "extended"],
       "entities": []
     },
