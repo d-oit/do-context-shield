@@ -26,10 +26,11 @@ placeholders.
 - `gate_modes` selects modes whose case-level false positives or false
   negatives fail CI. The checked-in corpus gates deterministic regex cases, the
   decode and extended cases that need an encoded form, the entropy case that
-  needs an unlabelled high-entropy token, and seven negatives (benign Base64, a
-  commit hash, a synthetic tax identifier, an IBAN with a bad checksum, an
-  unlabelled passport-shaped order code, an unlabelled release date, and a
-  routing number with a bad checksum) that no local mode may report;
+  needs an unlabelled high-entropy token, and eight negatives (benign Base64, a
+  commit hash, a synthetic tax identifier, a tax identifier with separators, an
+  IBAN with a bad checksum, an unlabelled passport-shaped order code, an
+  unlabelled release date, and a routing number with a bad checksum) that no
+  local mode may report;
   model-only categories and known boundary gaps still contribute findings and
   metrics but are not silently treated as regression-free.
 - A `phone` prediction needs a phone-number shape: 9 to 15 digits and either a
@@ -47,10 +48,10 @@ placeholders.
 
   | Mode | Gated positives | Gated negatives |
   | --- | --- | --- |
-  | `regex` | 13 | 14 |
-  | `decode` | 6 | 7 |
+  | `regex` | 14 | 15 |
+  | `decode` | 7 | 8 |
   | `entropy` | 1 | 2 |
-  | `extended` | 7 | 7 |
+  | `extended` | 8 | 8 |
 
   Update the table with the corpus whenever a gate changes.
 - `manual_review_priority` marks sensitive misses, especially credential
