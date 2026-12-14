@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Overlap resolution (`resolve_overlaps`, used by the regex detector and
+  pipeline validation) keeps a start index above 256 candidates instead of
+  comparing every candidate with every kept span: 10,000 disjoint spans drop
+  from 33 ms to 2.2 ms and 1,024 from 329 µs to 182 µs on the benchmark host,
+  with identical results. Small results, reversed spans, and empty spans keep
+  the pairwise scan, which stays the test oracle. Numbers and host in
+  `docs/performance.md`.
+
 ### Added
 
 - The detection-quality corpus scores the `extended` preset, `decode`, and

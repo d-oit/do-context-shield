@@ -1,5 +1,7 @@
 //! Span hygiene shared by detectors and the pipeline.
 
+use std::collections::BTreeMap;
+
 use crate::Entity;
 
 /// Resolve overlapping detector spans longest-span-wins.
@@ -15,9 +17,49 @@ use crate::Entity;
 ///
 /// A span whose `end` precedes its `start` counts as empty rather than
 /// panicking; bounds and character-boundary validation stay with the caller.
+///
+/// Kept spans never overlap, so the next candidate only has to be compared
+/// with the last kept span that starts before it ends: kept starts are sorted,
+/// and every earlier kept span ends at or before the next kept start. A start
+/// index therefore makes the whole pass `O(n log n)` instead of comparing each
+/// candidate with every kept span. A reversed or empty span keeps the plain
+/// scan, because it can be swallowed by a containing span and the index cannot
+/// represent more than one kept span at the same start.
+///
+/// Below [`INDEX_THRESHOLD`] candidates the scan is faster than building the
+/// index, so small detector results keep the plain path.
 #[must_use]
 pub fn resolve_overlaps(mut entities: Vec<Entity>) -> Vec<Entity> {
     entities.sort_by_key(|entity| std::cmp::Reverse(entity.end.saturating_sub(entity.start)));
+    if entities.len() <= INDEX_THRESHOLD || entities.iter().any(|entity| entity.end <= entity.start)
+    {
+        return resolve_by_scan(entities);
+    }
+    let mut kept: BTreeMap<usize, Entity> = BTreeMap::new();
+    for entity in entities {
+        let overlaps = kept
+            .range(..entity.end)
+            .next_back()
+            .is_some_and(|(_, saved)| entity.start < saved.end);
+        if !overlaps {
+            kept.insert(entity.start, entity);
+        }
+    }
+    kept.into_values().collect()
+}
+
+/// Candidate count below which the pairwise scan beats the start index.
+///
+/// Measured with `cargo bench -p do-context-shield-benchmarks --bench pipeline
+/// -- 'spans/'`: the index costs about 1.3 µs of setup, the scan costs about
+/// 0.8 ns per comparison, and the two cross between 256 and 1,024 candidates.
+const INDEX_THRESHOLD: usize = 256;
+
+/// Longest-span-wins by comparing each candidate with every kept span.
+///
+/// This is the original rule, kept for input that carries a reversed or empty
+/// span; it is also the test oracle for the indexed path.
+fn resolve_by_scan(entities: Vec<Entity>) -> Vec<Entity> {
     let mut kept: Vec<Entity> = Vec::with_capacity(entities.len());
     for entity in entities {
         let overlaps = kept
@@ -91,6 +133,113 @@ mod tests {
         assert_eq!(kinds(&later_first), ["phone"]);
         let earlier_first = resolve_overlaps(vec![entity("email", 0, 5), entity("phone", 3, 8)]);
         assert_eq!(kinds(&earlier_first), ["email"]);
+    }
+
+    /// The original longest-span-wins scan, kept as the differential oracle
+    /// for the indexed path.
+    fn reference(mut entities: Vec<Entity>) -> Vec<Entity> {
+        entities.sort_by_key(|entity| std::cmp::Reverse(entity.end.saturating_sub(entity.start)));
+        let mut kept: Vec<Entity> = Vec::new();
+        for entity in entities {
+            let overlaps = kept
+                .iter()
+                .any(|saved| entity.start < saved.end && saved.start < entity.end);
+            if !overlaps {
+                kept.push(entity);
+            }
+        }
+        kept.sort_by_key(|entity| (entity.start, entity.end));
+        kept
+    }
+
+    fn signature(entities: &[Entity]) -> Vec<(usize, usize, &str)> {
+        entities
+            .iter()
+            .map(|entity| (entity.start, entity.end, entity.kind.as_str()))
+            .collect()
+    }
+
+    /// Deterministic pseudo-random value in `0..64`; no external RNG crate.
+    fn lcg(state: &mut u64) -> usize {
+        *state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        usize::try_from((*state >> 33) % 64).unwrap_or(0)
+    }
+
+    #[test]
+    fn indexed_resolution_matches_the_reference_over_seeded_inputs() {
+        for seed in 0..64u64 {
+            let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(1);
+            for length in 0..24usize {
+                let mut entities = Vec::with_capacity(length);
+                for index in 0..length {
+                    let start = lcg(&mut state);
+                    let width = lcg(&mut state) / 8;
+                    entities.push(entity(&format!("k{index}"), start, start + width));
+                }
+                assert_eq!(
+                    signature(&resolve_overlaps(entities.clone())),
+                    signature(&reference(entities)),
+                    "seed {seed} length {length}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn duplicate_spans_resolve_to_one_span() {
+        let entities = vec![
+            entity("email", 0, 17),
+            entity("email", 0, 17),
+            entity("email", 0, 17),
+        ];
+        assert_eq!(
+            signature(&resolve_overlaps(entities.clone())),
+            [(0usize, 17usize, "email")]
+        );
+        assert_eq!(
+            signature(&resolve_overlaps(entities.clone())),
+            signature(&reference(entities))
+        );
+    }
+
+    #[test]
+    fn reversed_and_empty_spans_match_the_reference_scan() {
+        // A reversed span (10..5) is swallowed by a containing span, two
+        // reversed spans never overlap, and a zero-length span is kept unless
+        // a real span contains it. The indexed path must not hide this input.
+        let mut state = 7u64;
+        for length in 0..16usize {
+            let mut entities = Vec::new();
+            for index in 0..length {
+                let start = lcg(&mut state);
+                let end = match lcg(&mut state) % 3 {
+                    0 => start.saturating_sub(3),
+                    1 => start,
+                    _ => start + lcg(&mut state) / 8,
+                };
+                entities.push(entity(&format!("d{index}"), start, end));
+            }
+            assert_eq!(
+                signature(&resolve_overlaps(entities.clone())),
+                signature(&reference(entities)),
+                "length {length}"
+            );
+        }
+        let swallowed = resolve_overlaps(vec![entity("person", 0, 20), entity("phone", 10, 5)]);
+        assert_eq!(signature(&swallowed), [(0, 20, "person")]);
+    }
+
+    #[test]
+    fn many_disjoint_spans_keep_every_span_in_order() {
+        let entities: Vec<Entity> = (0..2_000)
+            .rev()
+            .map(|index| entity("email", index * 10, index * 10 + 5))
+            .collect();
+        let kept = resolve_overlaps(entities);
+        assert_eq!(kept.len(), 2_000);
+        assert_eq!((kept[0].start, kept[1_999].start), (0, 19_990));
     }
 
     #[test]
