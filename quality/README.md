@@ -25,10 +25,23 @@ placeholders.
   those labels.
 - `gate_modes` selects modes whose case-level false positives or false
   negatives fail CI. The checked-in corpus gates deterministic regex cases, the
-  decode and extended cases that need an encoded form, and the entropy case
-  that needs an unlabelled high-entropy token; model-only categories and known
+  decode and extended cases that need an encoded form, the entropy case that
+  needs an unlabelled high-entropy token, and two negatives (benign Base64 and
+  a commit hash) that no local mode may report; model-only categories and known
   boundary gaps still contribute findings and metrics but are not silently
   treated as regression-free.
+- Every local mode must gate at least one case that expects a finding and one
+  that expects none. `every_local_mode_gates_a_positive_and_a_negative_case`
+  enforces this; the counts are:
+
+  | Mode | Gated positives | Gated negatives |
+  | --- | --- | --- |
+  | `regex` | 8 | 9 |
+  | `decode` | 1 | 2 |
+  | `entropy` | 1 | 2 |
+  | `extended` | 2 | 2 |
+
+  Update the table with the corpus whenever a gate changes.
 - `manual_review_priority` marks sensitive misses, especially credential
   false negatives, for review.
 
