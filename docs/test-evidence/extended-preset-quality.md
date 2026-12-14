@@ -1,34 +1,39 @@
 # Detector-quality evidence: the `extended` preset
 
 This record measures the `extended` preset on the synthetic detection-quality
-corpus (revision `dcs-detector-quality-v7`) and compares it with the `regex`,
+corpus (revision `dcs-detector-quality-v8`) and compares it with the `regex`,
 `decode`, and `entropy` selections over the same labels. The corpus and runner
 are described in [`quality/README.md`](../../quality/README.md). Scores describe
 this synthetic corpus only; they are not a production-reliability or
 privacy-guarantee claim.
 
-## Run 6 — 2026-12-14 (revision `dcs-detector-quality-v7`)
+## Run 7 — 2026-12-14 (revision `dcs-detector-quality-v8`)
 
 - **Measured**: `cargo test -p do-context-shield --test detection_quality -- --nocapture`
-- **Corpus**: 35 cases, SHA-256
-  `4b7ed74b50faa999322ff7a5d122a21f1faaba4ccf0ea7cf2a22c95d509cad3d`
+- **Corpus**: 37 cases, SHA-256
+  `0a81037e6cf6d8fe525e6de9d43f727bcb167c6cd6d83001e82e6fd51c1e3e71`
 - **Runtime**: `rustc 1.88.0`, Linux x86_64, built-in detectors, no model and no
   network.
 - **Gate result**: 0 gate failures in every mode. Gated cases per mode:
-  `regex` 14 positives and 15 negatives, `decode` 7 and 8, `entropy` 1 and 2,
-  `extended` 8 and 8.
+  `regex` 15 positives and 16 negatives, `decode` 8 and 9, `entropy` 1 and 3,
+  `extended` 9 and 9.
 
-Run 6 adds two German cases: a spaced national phone number
-(`phone_german_spaced`, gated positive) and a tax identifier with separators
-(`german_tax_identifier_with_separators_negative`, gated negative). No detector
-code changed; the cases pin behavior that the earlier gates already produced.
+Run 7 adds German secret labels and an encoded identifier case:
+
+- `generic_secret` now matches `Passwort`, `Kennwort`, `Zugangstoken`, and
+  `Geheimnis` assignments. The German alternatives match inside a compound
+  (`Datenbankpasswort=…`), because a compound has no word boundary before the
+  label. The English alternatives keep their boundary rule.
+- `german_password_assignment` is a gated positive.
+- `encoded_tax_identifier_negative` encodes a tax identifier as Base64; no local
+  mode may report the encoded or the decoded span.
 
 | Mode | TP | FP | FN | Precision | Recall | F1 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `regex` | 14 | 0 | 1 | 1.000 | 0.933 | 0.966 |
-| `decode` | 15 | 0 | 1 | 1.000 | 0.938 | 0.968 |
+| `regex` | 15 | 0 | 1 | 1.000 | 0.938 | 0.968 |
+| `decode` | 16 | 0 | 1 | 1.000 | 0.941 | 0.970 |
 | `entropy` | 1 | 0 | 0 | 1.000 | 1.000 | 1.000 |
-| `extended` | 16 | 0 | 1 | 1.000 | 0.941 | 0.970 |
+| `extended` | 17 | 0 | 1 | 1.000 | 0.944 | 0.971 |
 
 Scoring itself is graded, not assumed: `support_tests.rs` evaluates a detector
 that reports nothing (a lost expected hit fails its gated case, precision stays
@@ -50,7 +55,7 @@ every regex-labelled entity also carries `decode` and `extended` labels.
   `entropy` true positives on one pass.
 - No mode reports a false positive. The run-2 `phone` false positives stay gone,
   the unlabelled passport-shaped code is not reported, a release date is not a
-  birth date, and the tax identifier with separators is not a phone.
+  birth date, and the encoded tax identifier is not reported as a secret.
 - The trade-offs are deliberate and listed in
   [`docs/decisions/2026-12-14-shape-gate-tradeoffs.md`](../decisions/2026-12-14-shape-gate-tradeoffs.md):
   an unseparated 9-to-15 digit run is not a phone number, a passport code needs
@@ -59,7 +64,7 @@ every regex-labelled entity also carries `decode` and `extended` labels.
   documented residual where a credential glued to ordinary letters is not
   reported. The preset does not close it, and does not hide it.
 - The preset adds no false positive over `decode` on this corpus. That is the
-  measured statement for these 35 synthetic cases; the entropy admission paths
+  measured statement for these 37 synthetic cases; the entropy admission paths
   still flag generated identifiers in real text, which is why the preset stays
   opt-in.
 
@@ -73,6 +78,15 @@ hybrid reports when the environment is unset, and the two identity tests build a
 real identity from synthetic tokenizer and config files without exposing the
 path. This proves the feature compiles and the model path fails closed; it does
 not measure model accuracy.
+
+### Run 6 — 2026-12-14 (revision `dcs-detector-quality-v7`)
+
+35 cases, SHA-256
+`4b7ed74b50faa999322ff7a5d122a21f1faaba4ccf0ea7cf2a22c95d509cad3d`. Run 6
+added a spaced German phone number as a gated positive and a tax identifier with
+separators as a gated negative. It measured `regex` 14/0/1 (P 1.000, R 0.933),
+`decode` 15/0/1 (1.000, 0.938), `entropy` 1/0/0, and `extended` 16/0/1
+(1.000, 0.941).
 
 ### Run 5 — 2026-12-14 (revision `dcs-detector-quality-v6`)
 

@@ -156,6 +156,17 @@ This is a foundation, not a claim of complete DLP coverage. Name/entity detectio
 - **A compromised local account.** A same-user process can read the vault, key file, and audit log; the encrypted vault protects data at rest, not from the account that owns the key. Plugin executables and their code are trusted local software, and process isolation is not sandboxing.
 - **Complete detection.** The regex detector covers selected structured formats; semantic NER is model-dependent; free-form names and unknown formats can be missed.
 
+### Current detection limits and open items
+
+- Ambiguous shapes need a label or a checksum: an unseparated digit run is not a
+  phone number, a passport code needs a passport label, and a date needs a birth
+  label. Each gate is measured on the detection-quality corpus; see the
+  [shape-gate trade-offs](docs/decisions/2026-12-14-shape-gate-tradeoffs.md).
+- A credential glued to ordinary letters is not detected; see the
+  [glued-only decision](docs/decisions/2026-10-20-glued-only-secret-detection.md).
+- The Claude Code end-to-end client probe is blocked until local Claude Code
+  authentication works; see the [client status](docs/decisions/2026-11-11-client-e2e-status.md).
+
 See the [threat model](docs/architecture.md#threat-model) for assets, trust boundaries, guarantees, and the safe deployment profiles (CLI, MCP stdio, encrypted JSON vault, audit logging, process plugins).
 See the [OWASP LLM Top 10 2026 mapping](docs/owasp-llm-2026.md) for a per-risk assessment of narrow controls and explicit gaps.
 
