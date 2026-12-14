@@ -42,25 +42,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The detection-quality corpus (`dcs-detector-quality-v6`, 33 cases) gates a
+- The detection-quality corpus (`dcs-detector-quality-v7`, 35 cases) gates a
   positive and a negative case for every local mode: `regex`, `decode`,
-  `entropy`, and `extended`. Seven negatives are gated — benign Base64 of
-  ordinary prose, a 40-character commit hash, a synthetic tax identifier, an
-  IBAN with a bad checksum, an unlabelled passport-shaped order code, an
-  unlabelled release date, and a routing number with a bad checksum — and no
-  local mode may report any of them. A gate-matrix test fails if a mode
+  `entropy`, and `extended`. Eight negatives are gated — benign Base64 of
+  ordinary prose, a 40-character commit hash, a synthetic tax identifier, a tax
+  identifier with separators, an IBAN with a bad checksum, an unlabelled
+  passport-shaped order code, an unlabelled release date, and a routing number
+  with a bad checksum — and no local mode may report any of them. A gate-matrix test fails if a mode
   loses its graded positive or negative, and scorer tests fail when an expected
   hit disappears or an extra prediction appears. The gate matrix is in
   `quality/README.md`.
 
 - The detection-quality corpus scores the `extended` preset, `decode`, and
-  `entropy` on the same revision (`dcs-detector-quality-v6`, 33 cases): a
+  `entropy` on the same revision (`dcs-detector-quality-v7`, 35 cases): a
   Base64-encoded credential, a standalone high-entropy token, a `+`-prefixed
-  phone number, a labelled passport number, a labelled birth date, a driver's
-  licence number, and a synthetic routing number were added and are gated for
-  the modes that must report them. Measured on this corpus: `extended`
-  precision 1.000 / recall 0.938 against `regex` 1.000 / 0.929 and `decode`
-  1.000 / 0.933; only the glued-only residual remains as a false negative, so the
+  phone number, a spaced German phone number, a labelled passport number, a
+  labelled birth date, a driver's licence number, and a synthetic routing number
+  were added and are gated for the modes that must report them. Measured on
+  this corpus: `extended` precision 1.000 / recall 0.941 against `regex` 1.000
+  / 0.933 and `decode` 1.000 / 0.938; only the glued-only residual remains as a
+  false negative, so the
   preset adds encoded and unlabelled coverage without adding a false positive
   over `decode`. The report is in
   `docs/test-evidence/extended-preset-quality.md`.

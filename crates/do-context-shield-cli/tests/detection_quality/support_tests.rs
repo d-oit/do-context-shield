@@ -75,7 +75,7 @@ fn versioned_corpus_annotations_parse_and_match_unicode_scalar_spans() {
         Ok(value) => value,
         Err(error) => panic!("invalid quality corpus: {error}"),
     };
-    assert_eq!(corpus.revision, "dcs-detector-quality-v6");
+    assert_eq!(corpus.revision, "dcs-detector-quality-v7");
     assert_eq!(corpus.license, "CC0-1.0");
     assert!(corpus.cases.iter().any(|case| {
         case.id == "email_german_unicode_context"

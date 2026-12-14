@@ -1,38 +1,34 @@
 # Detector-quality evidence: the `extended` preset
 
 This record measures the `extended` preset on the synthetic detection-quality
-corpus (revision `dcs-detector-quality-v6`) and compares it with the `regex`,
+corpus (revision `dcs-detector-quality-v7`) and compares it with the `regex`,
 `decode`, and `entropy` selections over the same labels. The corpus and runner
 are described in [`quality/README.md`](../../quality/README.md). Scores describe
 this synthetic corpus only; they are not a production-reliability or
 privacy-guarantee claim.
 
-## Run 5 — 2026-12-14 (revision `dcs-detector-quality-v6`)
+## Run 6 — 2026-12-14 (revision `dcs-detector-quality-v7`)
 
 - **Measured**: `cargo test -p do-context-shield --test detection_quality -- --nocapture`
-- **Corpus**: 33 cases, SHA-256
-  `2a3af73610e697b71a83a3200c3b1c05d41f3fba95a8fc028c0a8e6b1b142916`
+- **Corpus**: 35 cases, SHA-256
+  `4b7ed74b50faa999322ff7a5d122a21f1faaba4ccf0ea7cf2a22c95d509cad3d`
 - **Runtime**: `rustc 1.88.0`, Linux x86_64, built-in detectors, no model and no
   network.
 - **Gate result**: 0 gate failures in every mode. Gated cases per mode:
-  `regex` 13 positives and 14 negatives, `decode` 6 and 7, `entropy` 1 and 2,
-  `extended` 7 and 7.
+  `regex` 14 positives and 15 negatives, `decode` 7 and 8, `entropy` 1 and 2,
+  `extended` 8 and 8.
 
-Run 5 adds a birth-date rule and gates the three PII kinds that had thin
-coverage. `MM/DD/YYYY` is every date, so a `date_of_birth` candidate is now kept
-only with a birth label (`dob`, `date of birth`, `birth date`, `birthdate`,
-`born`, `Geburtsdatum`, `geboren`) within 48 bytes on either side. The corpus
-gains three gated positives (`date_of_birth_with_label`,
-`us_drivers_license_placeholder`, `us_bank_routing_synthetic_valid`) and two
-gated negatives (`unlabelled_release_date_negative`,
-`us_bank_routing_invalid_checksum_negative`).
+Run 6 adds two German cases: a spaced national phone number
+(`phone_german_spaced`, gated positive) and a tax identifier with separators
+(`german_tax_identifier_with_separators_negative`, gated negative). No detector
+code changed; the cases pin behavior that the earlier gates already produced.
 
 | Mode | TP | FP | FN | Precision | Recall | F1 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `regex` | 13 | 0 | 1 | 1.000 | 0.929 | 0.963 |
-| `decode` | 14 | 0 | 1 | 1.000 | 0.933 | 0.966 |
+| `regex` | 14 | 0 | 1 | 1.000 | 0.933 | 0.966 |
+| `decode` | 15 | 0 | 1 | 1.000 | 0.938 | 0.968 |
 | `entropy` | 1 | 0 | 0 | 1.000 | 1.000 | 1.000 |
-| `extended` | 15 | 0 | 1 | 1.000 | 0.938 | 0.968 |
+| `extended` | 16 | 0 | 1 | 1.000 | 0.941 | 0.970 |
 
 Scoring itself is graded, not assumed: `support_tests.rs` evaluates a detector
 that reports nothing (a lost expected hit fails its gated case, precision stays
@@ -53,8 +49,8 @@ every regex-labelled entity also carries `decode` and `extended` labels.
   credential keyword as `generic_secret`. It therefore gains the `decode` and
   `entropy` true positives on one pass.
 - No mode reports a false positive. The run-2 `phone` false positives stay gone,
-  the unlabelled passport-shaped code is not reported, and a release date is not
-  a birth date.
+  the unlabelled passport-shaped code is not reported, a release date is not a
+  birth date, and the tax identifier with separators is not a phone.
 - The trade-offs are deliberate and listed in
   [`docs/decisions/2026-12-14-shape-gate-tradeoffs.md`](../decisions/2026-12-14-shape-gate-tradeoffs.md):
   an unseparated 9-to-15 digit run is not a phone number, a passport code needs
@@ -63,9 +59,29 @@ every regex-labelled entity also carries `decode` and `extended` labels.
   documented residual where a credential glued to ordinary letters is not
   reported. The preset does not close it, and does not hide it.
 - The preset adds no false positive over `decode` on this corpus. That is the
-  measured statement for these 33 synthetic cases; the entropy admission paths
+  measured statement for these 35 synthetic cases; the entropy admission paths
   still flag generated identifiers in real text, which is why the preset stays
   opt-in.
+
+## Model-mode path check (no score)
+
+The model selections produce no score without a local model, but their test path
+was run: `cargo test -p do-context-shield --features gliner2 --test detection_quality`
+passes 14 tests on 2026-12-14 (Linux x86_64, no model directory, no network).
+`local_model_reports_run_only_when_explicitly_configured` skips the GLiNER2 and
+hybrid reports when the environment is unset, and the two identity tests build a
+real identity from synthetic tokenizer and config files without exposing the
+path. This proves the feature compiles and the model path fails closed; it does
+not measure model accuracy.
+
+### Run 5 — 2026-12-14 (revision `dcs-detector-quality-v6`)
+
+33 cases, SHA-256
+`2a3af73610e697b71a83a3200c3b1c05d41f3fba95a8fc028c0a8e6b1b142916`. Run 5 added
+the birth-date label rule, one gated positive for a driver's licence number, and
+one gated positive for a synthetic routing number. It measured `regex` 13/0/1
+(P 1.000, R 0.929), `decode` 14/0/1 (1.000, 0.933), `entropy` 1/0/0, and
+`extended` 15/0/1 (1.000, 0.938).
 
 ### Run 4 — 2026-12-14 (revision `dcs-detector-quality-v5`)
 
