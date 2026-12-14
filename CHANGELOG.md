@@ -9,15 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The regex detector keeps a `passport` candidate only next to a passport
+  label (`passport`, `pass no`, `Reisepass`, `Reisedokument`, `travel document`)
+  within 48 bytes on either side. A passport number has no checksum and no
+  single format, so the same letter-and-digit shape is also an order reference
+  or a build tag; without a label the code now stays unreported. The case is
+  gated in the `dcs-detector-quality-v5` corpus.
+
 - The regex detector keeps a `phone` candidate only with a phone-number shape:
   9 to 15 digits and either a leading `+` or a separator between digit groups.
   A bare digit run is treated as an identifier, so the synthetic tax identifier
   and the digit groups of an invalid IBAN stop being reported as phones. The
   same run exposed that those groups pass Luhn, so a `credit_card` candidate now
   needs a Luhn-valid run with at least two distinct digits; a run of one
-  repeated digit is padding, not a card. Both cases are now gated in the
-  `dcs-detector-quality-v4` corpus, where `regex`, `decode`, and `extended`
-  precision rises from 0.800/0.818/0.833 to 1.000 with recall unchanged.
+  repeated digit is padding, not a card. Both cases are gated in the corpus
+  that first covered them, where `regex`, `decode`, and `extended` precision
+  rose from 0.800/0.818/0.833 to 1.000.
 
 - Overlap resolution (`resolve_overlaps`, used by the regex detector and
   pipeline validation) keeps a start index above 256 candidates instead of
@@ -29,24 +36,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The detection-quality corpus (`dcs-detector-quality-v4`, 26 cases) gates a
+- The detection-quality corpus (`dcs-detector-quality-v5`, 28 cases) gates a
   positive and a negative case for every local mode: `regex`, `decode`,
-  `entropy`, and `extended`. Four negatives are gated — benign Base64 of
-  ordinary prose, a 40-character commit hash, a synthetic tax identifier, and
-  an IBAN with a bad checksum — and no local mode may report any of them. A
-  gate-matrix test fails if a mode loses its graded positive or negative, and
-  scorer tests fail when an expected hit disappears or an extra prediction
-  appears. The gate matrix is in `quality/README.md`.
+  `entropy`, and `extended`. Five negatives are gated — benign Base64 of
+  ordinary prose, a 40-character commit hash, a synthetic tax identifier, an
+  IBAN with a bad checksum, and an unlabelled passport-shaped order code — and
+  no local mode may report any of them. A gate-matrix test fails if a mode
+  loses its graded positive or negative, and scorer tests fail when an expected
+  hit disappears or an extra prediction appears. The gate matrix is in
+  `quality/README.md`.
 
 - The detection-quality corpus scores the `extended` preset, `decode`, and
-  `entropy` on the same revision (`dcs-detector-quality-v4`, 26 cases): a
-  Base64-encoded credential, a standalone high-entropy token, and a
-  `+`-prefixed phone number were added and are gated for the modes that must
-  report them. Measured on this corpus: `extended` precision 1.000 / recall
-  0.917 against `regex` 1.000 / 0.900 and `decode` 1.000 / 0.909; only the
-  glued-only residual remains as a false negative, so the preset adds encoded
-  and unlabelled coverage without adding a false positive over `decode`. The
-  report is in `docs/test-evidence/extended-preset-quality.md`.
+  `entropy` on the same revision (`dcs-detector-quality-v5`, 28 cases): a
+  Base64-encoded credential, a standalone high-entropy token, a `+`-prefixed
+  phone number, and a labelled passport number were added and are gated for the
+  modes that must report them. Measured on this corpus: `extended` precision
+  1.000 / recall 0.923 against `regex` 1.000 / 0.909 and `decode` 1.000 /
+  0.917; only the glued-only residual remains as a false negative, so the
+  preset adds encoded and unlabelled coverage without adding a false positive
+  over `decode`. The report is in
+  `docs/test-evidence/extended-preset-quality.md`.
 
 - `--detector extended` merges structured identifiers, their single-level
   encoded forms, and high-entropy credential shapes in one pass (issue #263).

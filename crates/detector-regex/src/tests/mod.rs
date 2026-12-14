@@ -331,12 +331,51 @@ fn detects_passport() {
     assert_eq!(entities[0].kind, "passport");
     assert_eq!(entities[0].value, "AB1234567");
 
+    // A label on the other side of the code also admits it.
+    let trailing = match detector.detect("AB1234567 (passport)") {
+        Ok(value) => value,
+        Err(error) => panic!("unexpected error: {error}"),
+    };
+    assert_eq!(trailing.len(), 1, "{trailing:?}");
+    assert_eq!(trailing[0].kind, "passport");
+
     // Passport numbers are uppercase-only.
     let lowercase = match detector.detect("passport ab1234567 expires") {
         Ok(value) => value,
         Err(error) => panic!("unexpected error: {error}"),
     };
     assert!(lowercase.is_empty(), "{lowercase:?}");
+}
+
+#[test]
+fn rejects_unlabelled_passport_shaped_codes() {
+    let detector = RegexDetector;
+    // An order reference and a build tag share the passport shape but carry no
+    // passport label, so neither is a passport number.
+    for input in ["Order A1234567 shipped today.", "Build TS123456 merged"] {
+        let entities = match detector.detect(input) {
+            Ok(value) => value,
+            Err(error) => panic!("unexpected error: {error}"),
+        };
+        assert!(
+            !entities.iter().any(|entity| entity.kind == "passport"),
+            "{input}: {entities:?}"
+        );
+    }
+}
+
+#[test]
+fn passport_gate_needs_a_label_within_the_window() {
+    let far_before = format!("passport{}AB1234567", " ".repeat(PASSPORT_WINDOW));
+    assert!(!passport_labelled(
+        &far_before,
+        far_before.len() - 9,
+        far_before.len()
+    ));
+    let near = "passport AB1234567";
+    assert!(passport_labelled(near, 9, near.len()));
+    assert!(passport_labelled("Reisedokument: AB1234567", 14, 23));
+    assert!(!passport_labelled("AB1234567", 0, 9));
 }
 
 #[test]
