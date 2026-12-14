@@ -72,6 +72,38 @@ fn regex_corpus_report_is_deterministic_and_gates_regressions() {
 }
 
 #[test]
+fn every_local_mode_gates_a_positive_and_a_negative_case() {
+    // A gate matrix with only positives pins recall but says nothing about
+    // false positives; only negatives say nothing about recall. Each local
+    // mode needs both, or a report can look clean while one side is ungraded.
+    let corpus = match load_corpus() {
+        Ok(value) => value,
+        Err(error) => panic!("invalid quality corpus: {error}"),
+    };
+    for mode in [Mode::Regex, Mode::Decode, Mode::Entropy, Mode::Extended] {
+        let gated: Vec<&support::Case> = corpus
+            .cases
+            .iter()
+            .filter(|case| case.gate_modes.contains(&mode))
+            .collect();
+        assert!(
+            gated.iter().any(|case| case
+                .entities
+                .iter()
+                .any(|entity| entity.modes.contains(&mode))),
+            "{mode:?} gates no case that expects a finding"
+        );
+        assert!(
+            gated.iter().any(|case| !case
+                .entities
+                .iter()
+                .any(|entity| entity.modes.contains(&mode))),
+            "{mode:?} gates no case that expects no finding"
+        );
+    }
+}
+
+#[test]
 fn decode_corpus_report_is_deterministic_and_finds_the_encoded_credential() {
     let corpus = match load_corpus() {
         Ok(value) => value,

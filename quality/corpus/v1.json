@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "dcs-detector-quality-v2",
+  "revision": "dcs-detector-quality-v3",
   "license": "CC0-1.0",
   "provenance": "Maintainer-authored synthetic examples only; no external corpus, customer records, or production credentials. Email addresses use example.com, database hosts use example.test, and account-shaped tokens and identifiers are explicitly non-issued test strings.",
   "span_unit": "unicode_scalar_values_zero_based_half_open",
@@ -212,6 +212,20 @@
       "entities": [
         {"kind": "generic_secret", "surface": "Zx9Qm2Lp7Rt4Vb8Nc3Hd6Kf1Ws5Yj0GaQeR7Tu2Io", "start_char": 21, "end_char": 62, "modes": ["entropy", "extended"]}
       ]
+    },
+    {
+      "id": "base64_benign_prose_negative",
+      "category": "negative_encoded",
+      "text": "Encode sample: dGhlIHF1aWNrIGJyb3duIGZveA==",
+      "gate_modes": ["regex", "decode", "entropy", "extended"],
+      "entities": []
+    },
+    {
+      "id": "hex_commit_hash_negative",
+      "category": "negative_entropy",
+      "text": "Committed 3f786850e387550fdab836ed7e6dc881de23001b to the log.",
+      "gate_modes": ["regex", "decode", "entropy", "extended"],
+      "entities": []
     }
   ]
 }

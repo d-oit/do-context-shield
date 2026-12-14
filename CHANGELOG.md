@@ -19,6 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The detection-quality corpus (`dcs-detector-quality-v3`, 25 cases) gates a
+  positive and a negative case for every local mode: `regex`, `decode`,
+  `entropy`, and `extended`. Two negatives were added — benign Base64 of
+  ordinary prose and a 40-character commit hash — and no local mode may report
+  either. A gate-matrix test fails if a mode loses its graded positive or
+  negative, and scorer tests fail when an expected hit disappears or an extra
+  prediction appears. The gate matrix is in `quality/README.md`.
+
 - The detection-quality corpus scores the `extended` preset, `decode`, and
   `entropy` on the same revision (`dcs-detector-quality-v2`, 23 cases): two
   cases were added — a Base64-encoded credential and a standalone high-entropy

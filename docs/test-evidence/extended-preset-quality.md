@@ -1,22 +1,28 @@
 # Detector-quality evidence: the `extended` preset
 
 This record measures the `extended` preset on the synthetic detection-quality
-corpus (revision `dcs-detector-quality-v2`) and compares it with the `regex`,
+corpus (revision `dcs-detector-quality-v3`) and compares it with the `regex`,
 `decode`, and `entropy` selections over the same labels. The corpus and runner
 are described in [`quality/README.md`](../../quality/README.md). Scores describe
 this synthetic corpus only; they are not a production-reliability or
 privacy-guarantee claim.
 
-## Run 1 — 2026-12-13 (revision `dcs-detector-quality-v2`)
+## Run 2 — 2026-12-14 (revision `dcs-detector-quality-v3`)
 
 - **Measured**: `cargo test -p do-context-shield --test detection_quality -- --nocapture`
-- **Corpus**: 23 cases, SHA-256
-  `c64cd3b1cc53abb43615f947598f1f25622d6f2f3bb80976768ae68c66443664`
+- **Corpus**: 25 cases, SHA-256
+  `68a71c26365303fe24350cdbf09b43bd320bab70953cce6d4fc788feb7d76c59`
 - **Runtime**: `rustc 1.88.0`, Linux x86_64, built-in detectors, no model and no
   network.
-- **Gate result**: 0 gate failures in every mode, including the two new gated
-  cases (`encoded_api_credential_base64` gated for `decode` and `extended`;
-  `entropy_standalone_unlabelled_token` gated for `entropy` and `extended`).
+- **Gate result**: 0 gate failures in every mode. Gated cases per mode:
+  `regex` 8 positives and 9 negatives, `decode` 1 and 2, `entropy` 1 and 2,
+  `extended` 2 and 2.
+
+Run 2 adds two gated negatives that no local mode may report: benign Base64 of
+ordinary prose (`base64_benign_prose_negative`) and a 40-character commit hash
+(`hex_commit_hash_negative`). Both produce no prediction in any mode, so every
+mode now has a graded positive and a graded negative. The measured table did not
+change from run 1.
 
 | Mode | TP | FP | FN | Precision | Recall | F1 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -24,6 +30,11 @@ privacy-guarantee claim.
 | `decode` | 9 | 2 | 1 | 0.818 | 0.900 | 0.857 |
 | `entropy` | 1 | 0 | 0 | 1.000 | 1.000 | 1.000 |
 | `extended` | 10 | 2 | 1 | 0.833 | 0.909 | 0.870 |
+
+Scoring itself is graded, not assumed: `support_tests.rs` evaluates a detector
+that reports nothing (a lost expected hit fails its gated case, precision stays
+JSON `null`) and one that reports an extra span on every case (each prediction
+counts as a false positive and fails the gated case).
 
 The modes are scored on the entities the corpus labels for them: the
 decode-with-regex and `extended` selections report the raw regex spans too, so
@@ -49,6 +60,14 @@ every regex-labelled entity also carries `decode` and `extended` labels.
   measured statement for these 23 synthetic cases; the entropy admission paths
   still flag generated identifiers in real text, which is why the preset stays
   opt-in.
+
+### Run 1 — 2026-12-13 (revision `dcs-detector-quality-v2`)
+
+The first run, before the two gated negatives existed: 23 cases, SHA-256
+`c64cd3b1cc53abb43615f947598f1f25622d6f2f3bb80976768ae68c66443664`, gated
+cases `encoded_api_credential_base64` for `decode` and `extended` and
+`entropy_standalone_unlabelled_token` for `entropy` and `extended`. It measured
+the same table as run 2 and 0 gate failures.
 
 ## Updating this record
 

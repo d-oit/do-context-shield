@@ -1,4 +1,8 @@
-use super::{Counts, Mode, Span, char_to_byte, load_corpus, score_spans};
+use super::{
+    Counts, Mode, Span, char_to_byte, entropy_identity, evaluate, load_corpus, regex_identity,
+    score_spans,
+};
+use do_context_shield_plugin_api::{Detector, DetectorError, Entity};
 
 #[test]
 fn character_offsets_convert_to_utf8_byte_offsets() {
@@ -71,7 +75,7 @@ fn versioned_corpus_annotations_parse_and_match_unicode_scalar_spans() {
         Ok(value) => value,
         Err(error) => panic!("invalid quality corpus: {error}"),
     };
-    assert_eq!(corpus.revision, "dcs-detector-quality-v2");
+    assert_eq!(corpus.revision, "dcs-detector-quality-v3");
     assert_eq!(corpus.license, "CC0-1.0");
     assert!(corpus.cases.iter().any(|case| {
         case.id == "email_german_unicode_context"
@@ -79,6 +83,80 @@ fn versioned_corpus_annotations_parse_and_match_unicode_scalar_spans() {
                 entity.modes.contains(&Mode::Regex) && entity.surface == "qa.person@example.com"
             })
     }));
+}
+
+/// Reports nothing; stands in for a detector that lost an expected hit.
+struct SilentDetector;
+
+impl Detector for SilentDetector {
+    fn detect(&self, _input: &str) -> Result<Vec<Entity>, DetectorError> {
+        Ok(Vec::new())
+    }
+}
+
+/// Reports an extra span on every case; stands in for an over-eager detector.
+struct BogusDetector;
+
+impl Detector for BogusDetector {
+    fn detect(&self, input: &str) -> Result<Vec<Entity>, DetectorError> {
+        let end = input
+            .char_indices()
+            .nth(3)
+            .map_or(input.len(), |(index, _)| index);
+        Ok(vec![Entity {
+            kind: String::from("bogus"),
+            start: 0,
+            end,
+            value: input.get(..end).unwrap_or_default().to_owned(),
+            confidence: 1.0,
+        }])
+    }
+}
+
+#[test]
+fn a_removed_expected_hit_fails_its_gated_case() {
+    let corpus = match load_corpus() {
+        Ok(value) => value,
+        Err(error) => panic!("invalid quality corpus: {error}"),
+    };
+    let report = match evaluate(&SilentDetector, Mode::Entropy, &corpus, entropy_identity()) {
+        Ok(value) => value,
+        Err(error) => panic!("entropy evaluation failed: {error}"),
+    };
+    assert!(
+        report
+            .deterministic_gate_failures
+            .iter()
+            .any(|case| case == "entropy_standalone_unlabelled_token"),
+        "a gated positive case without a prediction must fail the gate: {:?}",
+        report.deterministic_gate_failures
+    );
+    // A detector that reports nothing has no precision to report.
+    assert_eq!(report.precision(), None);
+    let serialized = match serde_json::to_string(&report) {
+        Ok(value) => value,
+        Err(error) => panic!("quality report serialization failed: {error}"),
+    };
+    assert!(serialized.contains("\"precision\":null"));
+}
+
+#[test]
+fn an_extra_prediction_is_a_false_positive_and_fails_its_gated_case() {
+    let corpus = match load_corpus() {
+        Ok(value) => value,
+        Err(error) => panic!("invalid quality corpus: {error}"),
+    };
+    let report = match evaluate(&BogusDetector, Mode::Regex, &corpus, regex_identity()) {
+        Ok(value) => value,
+        Err(error) => panic!("regex evaluation failed: {error}"),
+    };
+    assert_eq!(report.true_positives(), 0);
+    assert!(report.false_positives() >= corpus.cases.len());
+    assert!(
+        !report.deterministic_gate_failures.is_empty(),
+        "an extra prediction on a gated case must fail the gate"
+    );
+    assert_eq!(report.precision(), Some(0.0));
 }
 
 #[cfg(feature = "gliner2")]

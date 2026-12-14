@@ -160,6 +160,11 @@ impl Report {
     pub(super) fn recall(&self) -> Option<f64> {
         self.aggregate.recall
     }
+
+    /// Aggregate precision, or `None` when the detector reported nothing.
+    pub(super) fn precision(&self) -> Option<f64> {
+        self.aggregate.precision
+    }
 }
 
 #[derive(Default)]
