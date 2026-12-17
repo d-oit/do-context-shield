@@ -1,6 +1,6 @@
 //! Bounded, deterministic file walking and budgeted reads for `--path` input.
 
-use super::{InputKind, LoadedFile, SkipReason, SkippedCandidate, WalkLimits};
+use super::{InputError, InputKind, LoadedFile, SkipReason, SkippedCandidate, WalkLimits};
 use std::fs;
 use std::io::Read;
 use std::path::Path;
@@ -26,13 +26,12 @@ impl Budget {
         self.limit.saturating_sub(self.used)
     }
 
-    /// The fail-closed diagnostic for a document above the budget.
-    fn over(self, path: &Path) -> String {
-        format!(
-            "input is larger than --max-total-bytes {} at {}; raise --max-total-bytes or scope the walk with --ext",
-            self.limit,
-            path.display()
-        )
+    /// The fail-closed error for a document above the budget.
+    fn over(self, path: &Path) -> InputError {
+        InputError::Budget {
+            path: path.display().to_string(),
+            limit: self.limit,
+        }
     }
 }
 
@@ -49,12 +48,12 @@ impl Budget {
 /// Returns an error when the root is missing or neither file nor directory,
 /// when a walk bound is exceeded, or when a candidate file cannot be decoded
 /// as UTF-8 text.
-pub(crate) fn load_path(
-    root: &Path,
-    limits: &WalkLimits,
-) -> Result<WalkResult, Box<dyn std::error::Error>> {
-    let metadata = fs::symlink_metadata(root)
-        .map_err(|error| format!("cannot read {}: {error}", root.display()))?;
+pub(crate) fn load_path(root: &Path, limits: &WalkLimits) -> Result<WalkResult, InputError> {
+    let metadata = fs::symlink_metadata(root).map_err(|error| InputError::RootRead {
+        path: root.display().to_string(),
+        detail: error.to_string(),
+        kind: error.kind(),
+    })?;
     if metadata.is_file() {
         return Ok((
             vec![load_explicit_file(root, limits)?],
@@ -66,11 +65,9 @@ pub(crate) fn load_path(
         let (files, skipped) = walk_directory(root, limits)?;
         return Ok((files, skipped, InputKind::Dir));
     }
-    Err(format!(
-        "{} is neither a regular file nor a directory",
-        root.display()
-    )
-    .into())
+    Err(InputError::NotFileOrDir {
+        path: root.display().to_string(),
+    })
 }
 
 /// One decoded file read outcome.
@@ -82,10 +79,7 @@ enum FileRead {
 
 /// Load an explicitly named file: every skip condition becomes an error,
 /// because the caller asked for exactly this file.
-fn load_explicit_file(
-    path: &Path,
-    limits: &WalkLimits,
-) -> Result<LoadedFile, Box<dyn std::error::Error>> {
+fn load_explicit_file(path: &Path, limits: &WalkLimits) -> Result<LoadedFile, InputError> {
     let display = path.display().to_string();
     let budget = limits
         .max_total_bytes
@@ -97,14 +91,12 @@ fn load_explicit_file(
             display,
             content,
         }),
-        FileRead::Binary => {
-            Err(format!("{display} is binary; explicit file input must be text").into())
-        }
-        FileRead::Oversized { size } => Err(format!(
-            "{display} is {size} bytes, above --max-file-bytes {}",
-            limits.max_file_bytes
-        )
-        .into()),
+        FileRead::Binary => Err(InputError::ExplicitBinary { path: display }),
+        FileRead::Oversized { size } => Err(InputError::ExplicitOversized {
+            path: display,
+            size,
+            limit: limits.max_file_bytes,
+        }),
     }
 }
 
@@ -113,19 +105,30 @@ fn load_explicit_file(
 fn walk_directory(
     root: &Path,
     limits: &WalkLimits,
-) -> Result<(Vec<LoadedFile>, Vec<SkippedCandidate>), Box<dyn std::error::Error>> {
+) -> Result<(Vec<LoadedFile>, Vec<SkippedCandidate>), InputError> {
     let mut candidates = Vec::new();
     let mut stack = vec![(root.to_path_buf(), 0usize)];
     while let Some((dir, depth)) = stack.pop() {
-        for entry in
-            fs::read_dir(&dir).map_err(|error| format!("cannot list {}: {error}", dir.display()))?
-        {
-            let entry = entry.map_err(|error| format!("cannot list {}: {error}", dir.display()))?;
+        let entries = fs::read_dir(&dir).map_err(|error| InputError::List {
+            path: dir.display().to_string(),
+            detail: error.to_string(),
+            kind: error.kind(),
+        })?;
+        for entry in entries {
+            let entry = entry.map_err(|error| InputError::List {
+                path: dir.display().to_string(),
+                detail: error.to_string(),
+                kind: error.kind(),
+            })?;
             let path = entry.path();
             // `symlink_metadata` never follows: a symlinked file or directory
             // is excluded, which keeps the walk deterministic and cycle-free.
             let file_type = fs::symlink_metadata(&path)
-                .map_err(|error| format!("cannot stat {}: {error}", path.display()))?
+                .map_err(|error| InputError::Stat {
+                    path: path.display().to_string(),
+                    detail: error.to_string(),
+                    kind: error.kind(),
+                })?
                 .file_type();
             if file_type.is_symlink() {
                 continue;
@@ -135,22 +138,18 @@ fn walk_directory(
             if file_type.is_dir() {
                 let child_depth = depth + 1;
                 if child_depth > limits.max_depth {
-                    return Err(format!(
-                        "directory tree exceeds --max-depth {} at {}; raise --max-depth or scope the walk with --ext",
-                        limits.max_depth,
-                        path.display()
-                    )
-                    .into());
+                    return Err(InputError::MaxDepth {
+                        path: path.display().to_string(),
+                        depth: limits.max_depth,
+                    });
                 }
                 stack.push((path, child_depth));
             } else if file_type.is_file() && matches_extension(&path, limits.extensions.as_deref())
             {
                 if candidates.len() == limits.max_files {
-                    return Err(format!(
-                        "directory contains more than --max-files {} matching files; raise --max-files or scope the walk with --ext",
-                        limits.max_files
-                    )
-                    .into());
+                    return Err(InputError::MaxFiles {
+                        limit: limits.max_files,
+                    });
                 }
                 candidates.push(path);
             }
@@ -178,7 +177,7 @@ fn walk_directory(
             FileRead::Text(content) => {
                 used = used
                     .checked_add(content.len() as u64)
-                    .ok_or("input byte accounting overflowed; lower --max-total-bytes")?;
+                    .ok_or(InputError::Overflow)?;
                 files.push(LoadedFile {
                     path,
                     relative: Some(relative),
@@ -187,30 +186,27 @@ fn walk_directory(
                 });
             }
             FileRead::Binary => {
-                eprintln!("skipped binary file: {display}");
                 skipped.push(SkippedCandidate {
                     display,
                     reason: SkipReason::Binary,
+                    size: 0,
+                    limit: limits.max_file_bytes,
                 });
             }
             FileRead::Oversized { size } => {
-                eprintln!(
-                    "skipped oversized file: {display} ({size} bytes > --max-file-bytes {})",
-                    limits.max_file_bytes
-                );
                 skipped.push(SkippedCandidate {
                     display,
                     reason: SkipReason::Oversized,
+                    size,
+                    limit: limits.max_file_bytes,
                 });
             }
         }
     }
     if files.is_empty() {
-        return Err(format!(
-            "no text files found under {} (after --ext filtering and binary/size skips)",
-            root.display()
-        )
-        .into());
+        return Err(InputError::NoTextFiles {
+            root: root.display().to_string(),
+        });
     }
     Ok((files, skipped))
 }
@@ -226,9 +222,13 @@ fn read_file(
     path: &Path,
     limits: &WalkLimits,
     budget: Option<Budget>,
-) -> Result<FileRead, Box<dyn std::error::Error>> {
+) -> Result<FileRead, InputError> {
     let size = fs::metadata(path)
-        .map_err(|error| format!("cannot stat {}: {error}", path.display()))?
+        .map_err(|error| InputError::Stat {
+            path: path.display().to_string(),
+            detail: error.to_string(),
+            kind: error.kind(),
+        })?
         .len();
     if size > limits.max_file_bytes {
         return Ok(FileRead::Oversized { size });
@@ -238,20 +238,20 @@ fn read_file(
             Bounded::Binary => return Ok(FileRead::Binary),
             Bounded::Bytes(bytes) => bytes,
         },
-        None => {
-            fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?
-        }
+        None => fs::read(path).map_err(|error| InputError::Read {
+            path: path.display().to_string(),
+            detail: error.to_string(),
+            kind: error.kind(),
+        })?,
     };
     if is_binary(&bytes) {
         return Ok(FileRead::Binary);
     }
-    String::from_utf8(bytes).map(FileRead::Text).map_err(|_| {
-        format!(
-            "invalid UTF-8 in {}; refusing to pass undecoded content (fail closed)",
-            path.display()
-        )
-        .into()
-    })
+    String::from_utf8(bytes)
+        .map(FileRead::Text)
+        .map_err(|_| InputError::InvalidUtf8 {
+            path: path.display().to_string(),
+        })
 }
 
 /// A budgeted read outcome.
@@ -271,9 +271,12 @@ pub(super) enum Bounded {
 /// # Errors
 ///
 /// Returns an error when the file cannot be read or exceeds the budget.
-fn read_within(path: &Path, budget: Budget) -> Result<Bounded, Box<dyn std::error::Error>> {
-    let file =
-        fs::File::open(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+fn read_within(path: &Path, budget: Budget) -> Result<Bounded, InputError> {
+    let file = fs::File::open(path).map_err(|error| InputError::Read {
+        path: path.display().to_string(),
+        detail: error.to_string(),
+        kind: error.kind(),
+    })?;
     read_limited(std::io::BufReader::new(file), budget, path)
 }
 
@@ -287,29 +290,37 @@ pub(super) fn read_limited(
     mut reader: impl Read,
     budget: Budget,
     path: &Path,
-) -> Result<Bounded, Box<dyn std::error::Error>> {
+) -> Result<Bounded, InputError> {
     let mut bytes = Vec::new();
     reader
         .by_ref()
         .take(BINARY_PROBE_BYTES as u64)
         .read_to_end(&mut bytes)
-        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+        .map_err(|error| InputError::Read {
+            path: path.display().to_string(),
+            detail: error.to_string(),
+            kind: error.kind(),
+        })?;
     if is_binary(&bytes) {
         return Ok(Bounded::Binary);
     }
     let remaining = budget.remaining();
     if bytes.len() as u64 > remaining {
-        return Err(budget.over(path).into());
+        return Err(budget.over(path));
     }
     let mut rest = Vec::new();
     reader
         .by_ref()
         .take(remaining - bytes.len() as u64 + 1)
         .read_to_end(&mut rest)
-        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+        .map_err(|error| InputError::Read {
+            path: path.display().to_string(),
+            detail: error.to_string(),
+            kind: error.kind(),
+        })?;
     bytes.extend_from_slice(&rest);
     if bytes.len() as u64 > remaining {
-        return Err(budget.over(path).into());
+        return Err(budget.over(path));
     }
     Ok(Bounded::Bytes(bytes))
 }
