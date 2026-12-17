@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `sanitize --path` frames multiple documents on stdout with numbered headers
+  (`### do-context-shield: document 1`, ...) instead of file paths by default,
+  so directory and file names in the input no longer enter the output. A
+  single document keeps the bare stream, and mirrored `--output` files keep
+  their native paths. `--named-headers` keeps file names in those stdout
+  headers; control characters in a name are escaped so a filename cannot add
+  a header line.
+
 - `generic_secret` recognises German labels: `Passwort`, `Kennwort`,
   `Zugangstoken`, and `Geheimnis` assignments are secrets too. The German
   alternatives need no word boundary, so a compound such as

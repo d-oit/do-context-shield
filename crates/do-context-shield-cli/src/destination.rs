@@ -17,7 +17,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// Where sanitized content is written.
 #[derive(Clone, Copy)]
 pub(crate) enum Destination<'a> {
-    /// stdout; multiple documents are framed with path headers.
+    /// stdout; multiple documents are framed with numbered headers by default
+    /// (or escaped file names with `--named-headers`).
     Stdout,
     /// One target file for an explicit file input.
     File(&'a Path),

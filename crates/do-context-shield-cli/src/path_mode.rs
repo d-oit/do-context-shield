@@ -17,6 +17,38 @@ pub(crate) use crate::destination::Destination;
 /// Header prefix framing one document's sanitized content on stdout.
 const HEADER_PREFIX: &str = "### do-context-shield: ";
 
+/// Escape control characters in a file name used in a stdout header, so a name
+/// cannot start a second header line.
+fn escape_header_name(display: &str) -> String {
+    let mut escaped = String::with_capacity(display.len());
+    for ch in display.chars() {
+        if ch.is_control() {
+            escaped.extend(ch.escape_default());
+        } else {
+            escaped.push(ch);
+        }
+    }
+    escaped
+}
+
+/// Write the header line for one document in a multi-document stdout stream.
+fn write_header(
+    stdout: &mut io::StdoutLock<'_>,
+    index: usize,
+    file: &LoadedFile,
+    named_headers: bool,
+) -> io::Result<()> {
+    if named_headers {
+        writeln!(
+            stdout,
+            "{HEADER_PREFIX}{}",
+            escape_header_name(&file.display)
+        )
+    } else {
+        writeln!(stdout, "{HEADER_PREFIX}document {}", index + 1)
+    }
+}
+
 /// Per-file finding counts; kinds sort deterministically via `BTreeMap`.
 #[derive(Serialize)]
 struct CheckFile {
@@ -67,6 +99,7 @@ pub(crate) fn sanitize_files(
     files: &[LoadedFile],
     destination: Destination<'_>,
     source_root: Option<&Path>,
+    named_headers: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let targets = destination::plan(files, destination, source_root)?;
     if let Destination::Dir(root) = destination {
@@ -75,7 +108,8 @@ pub(crate) fn sanitize_files(
         })?;
     }
     let multi = files.len() > 1;
-    let mut stdout = io::stdout();
+    let stdout = io::stdout();
+    let mut stdout = stdout.lock();
     for (index, (file, target)) in files.iter().zip(&targets).enumerate() {
         let result = pipeline
             .sanitize(scope, &file.content, context)
@@ -86,7 +120,7 @@ pub(crate) fn sanitize_files(
                     if index > 0 {
                         writeln!(stdout)?;
                     }
-                    writeln!(stdout, "{HEADER_PREFIX}{}", file.display)?;
+                    write_header(&mut stdout, index, file, named_headers)?;
                 }
                 write!(stdout, "{}", result.text)?;
                 stdout.flush()?;
