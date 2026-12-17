@@ -109,7 +109,8 @@ pub(crate) fn run(args: VerifyArgs, config: &config::Config) -> Result<ExitStatu
     // `verify` runs the detector chain only, exactly like `inspect`: no
     // transformation, no vault state, and no audit record.
     let pipeline = inspect_pipeline(&resolved).map_err(Failure::incomplete)?;
-    let selection = input::select(&path_input).map_err(Failure::incomplete)?;
+    let selection = input::select(&path_input)
+        .map_err(|error| Failure::incomplete(error.render(redact_paths)))?;
     if selection.kind == InputKind::Stdin {
         return scan_stdin(&pipeline, &selection, &fail_on);
     }
@@ -153,6 +154,11 @@ fn scan_path(
     fail_on: &str,
     redact_paths: bool,
 ) -> Result<ExitStatus, Failure> {
+    // Skip warnings use report ids under `--redact-paths`, never a path.
+    input::warn_skipped(
+        &selection.skipped,
+        redact_paths.then_some(selection.files.len()),
+    );
     let mut files = Vec::with_capacity(selection.files.len());
     let mut totals = Totals {
         files: 0,
@@ -162,7 +168,9 @@ fn scan_path(
         skipped: selection.skipped.len(),
     };
     for (index, file) in selection.files.iter().enumerate() {
-        let entities = detect(pipeline, &file.display, &file.content)?;
+        let display = report_path(&file.display, redact_paths)
+            .unwrap_or_else(|| format!("document {}", index + 1));
+        let entities = detect(pipeline, &display, &file.content)?;
         let secrets_present = entities.iter().any(|entity| is_secret_kind(&entity.kind));
         let failed = threshold_met(fail_on, &entities, secrets_present);
         totals.files += 1;

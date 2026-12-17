@@ -279,6 +279,136 @@ fn redact_paths_keeps_only_numeric_ids() {
 }
 
 #[test]
+fn redacted_skip_diagnostics_use_report_ids_only() {
+    let dir = temp_dir();
+    let root = dir.path().join("private-root");
+    create_dir(&root);
+    write_file(&root.join("private-a.md"), "plain documentation\n");
+    write_bytes(&root.join("private-blob.bin"), &[0, 1, 2, 3]);
+    write_file(&root.join("private-big.txt"), &"a".repeat(4097));
+    let out = cmd(dir.path())
+        .args(["verify", "--path"])
+        .arg(&root)
+        .args([
+            "--max-file-bytes",
+            "4096",
+            "--redact-paths",
+            "--fail-on",
+            "none",
+        ])
+        .assert()
+        .code(3);
+    let stdout = stdout_of(&out);
+    let stderr = String::from_utf8_lossy(&out.get_output().stderr).into_owned();
+    assert!(!stdout.contains("private"), "{stdout}");
+    assert!(!stderr.contains("private"), "{stderr}");
+    assert!(
+        stderr.contains("id 2") && stderr.contains("id 3"),
+        "{stderr}"
+    );
+    let report = parse_json(&stdout);
+    assert_eq!(report["files"][0]["id"], json!(1));
+    assert_eq!(report["skipped"][0]["id"], json!(2));
+    assert_eq!(report["skipped"][0]["reason"], json!("oversized"));
+    assert_eq!(report["skipped"][1]["id"], json!(3));
+    assert_eq!(report["skipped"][1]["reason"], json!("binary"));
+    assert_eq!(report["coverage"]["complete"], json!(false));
+}
+
+#[test]
+fn redacted_invalid_utf8_and_unredacted_diagnostics() {
+    let dir = temp_dir();
+    let root = dir.path().join("private-root");
+    create_dir(&root);
+    write_file(&root.join("good.md"), "plain\n");
+    write_bytes(&root.join("private-bad.log"), &[0xFF, 0xFE, b'a']);
+    let redacted = cmd(dir.path())
+        .args(["verify", "--path"])
+        .arg(&root)
+        .arg("--redact-paths")
+        .assert()
+        .code(3);
+    assert!(stdout_of(&redacted).is_empty());
+    let stderr = String::from_utf8_lossy(&redacted.get_output().stderr).into_owned();
+    assert!(stderr.contains("invalid UTF-8"), "{stderr}");
+    assert!(!stderr.contains("private"), "{stderr}");
+    let local = cmd(dir.path())
+        .args(["verify", "--path"])
+        .arg(&root)
+        .assert()
+        .code(3);
+    let stderr = String::from_utf8_lossy(&local.get_output().stderr).into_owned();
+    assert!(stderr.contains("private-bad.log"), "{stderr}");
+}
+
+#[test]
+fn redacted_missing_root_and_budget_errors_omit_paths() {
+    let dir = temp_dir();
+    let missing = dir.path().join("private-missing");
+    let redacted = cmd(dir.path())
+        .args(["verify", "--path"])
+        .arg(&missing)
+        .arg("--redact-paths")
+        .assert()
+        .code(3);
+    let stderr = String::from_utf8_lossy(&redacted.get_output().stderr).into_owned();
+    assert!(!stderr.contains("private-missing"), "{stderr}");
+    let local = cmd(dir.path())
+        .args(["verify", "--path"])
+        .arg(&missing)
+        .assert()
+        .code(3);
+    let stderr = String::from_utf8_lossy(&local.get_output().stderr).into_owned();
+    assert!(stderr.contains("private-missing"), "{stderr}");
+    let root = dir.path().join("private-root");
+    create_dir(&root);
+    write_file(&root.join("private-a.txt"), "abcd");
+    let overflow = cmd(dir.path())
+        .args(["verify", "--path"])
+        .arg(&root)
+        .args(["--max-total-bytes", "3", "--redact-paths"])
+        .assert()
+        .code(3);
+    let stderr = String::from_utf8_lossy(&overflow.get_output().stderr).into_owned();
+    assert!(stderr.contains("--max-total-bytes 3"), "{stderr}");
+    assert!(!stderr.contains("private"), "{stderr}");
+    assert!(stdout_of(&overflow).is_empty());
+    let overflow = cmd(dir.path())
+        .args(["verify", "--path"])
+        .arg(&root)
+        .args(["--max-total-bytes", "3"])
+        .assert()
+        .code(3);
+    let stderr = String::from_utf8_lossy(&overflow.get_output().stderr).into_owned();
+    assert!(stderr.contains("private-a.txt"), "{stderr}");
+}
+
+#[test]
+fn redacted_traversal_errors_omit_paths() {
+    let dir = temp_dir();
+    let root = dir.path().join("private-root");
+    create_dir(&root.join("private-sub/deep"));
+    write_file(&root.join("private-sub/deep/a.txt"), "plain\n");
+    let redacted = cmd(dir.path())
+        .args(["verify", "--path"])
+        .arg(&root)
+        .args(["--max-depth", "1", "--redact-paths"])
+        .assert()
+        .code(3);
+    let stderr = String::from_utf8_lossy(&redacted.get_output().stderr).into_owned();
+    assert!(stderr.contains("--max-depth 1"), "{stderr}");
+    assert!(!stderr.contains("private"), "{stderr}");
+    let local = cmd(dir.path())
+        .args(["verify", "--path"])
+        .arg(&root)
+        .args(["--max-depth", "1"])
+        .assert()
+        .code(3);
+    let stderr = String::from_utf8_lossy(&local.get_output().stderr).into_owned();
+    assert!(stderr.contains("private-sub"), "{stderr}");
+}
+
+#[test]
 fn path_verify_writes_nothing() {
     let dir = temp_dir();
     let root = clean_tree(&dir);

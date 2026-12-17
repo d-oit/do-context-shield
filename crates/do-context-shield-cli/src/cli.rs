@@ -195,8 +195,9 @@ pub(crate) struct VerifyArgs {
     /// incomplete coverage and exits 3; symlinks are never followed.
     #[command(flatten)]
     pub(crate) path_input: PathInputArgs,
-    /// Omit file names from a `--path` report and keep only the stable numeric
-    /// ids, for a report shared outside the workspace.
+    /// Omit file names from a `--path` report and from its warnings and
+    /// errors: report entries keep only stable numeric ids, and skip
+    /// diagnostics use those ids for a report shared outside the workspace.
     #[arg(long, requires = "path")]
     pub(crate) redact_paths: bool,
 }

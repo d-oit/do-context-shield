@@ -83,7 +83,12 @@ fn run_sanitize(
         },
         config,
     );
-    let input::Selection { files, kind, .. } = input::select(&args.path_input)?;
+    let input::Selection {
+        files,
+        skipped,
+        kind,
+    } = input::select(&args.path_input)?;
+    input::warn_skipped(&skipped, None);
     if args.path_output.check {
         // Check is detection-only: it must not open vault/audit state or build
         // policy, transformer, and judge plugins that this path never invokes.
@@ -196,7 +201,12 @@ fn run_inspect(
     // `inspect` only runs the detector; the other stages are defaults so a
     // broken selection for them cannot fail the command.
     let pipeline = inspect_pipeline(&resolved)?;
-    let input::Selection { files, kind, .. } = input::select(&args.path_input)?;
+    let input::Selection {
+        files,
+        skipped,
+        kind,
+    } = input::select(&args.path_input)?;
+    input::warn_skipped(&skipped, None);
     if kind == InputKind::Stdin {
         let entities = pipeline.inspect(&files[0].content)?;
         serde_json::to_writer_pretty(io::stdout(), &InspectOutput { entities })?;

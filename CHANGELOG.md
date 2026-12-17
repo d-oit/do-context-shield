@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `verify --path --redact-paths` now also removes file names from skip
+  warnings and scan failures on stderr. Redacted skip diagnostics name the
+  report id and reason; root, traversal, decoding, budget, and detector
+  errors give a stable reason without the path. Unredacted runs keep the
+  local diagnostics unchanged.
+
 - `sanitize --path` frames multiple documents on stdout with numbered headers
   (`### do-context-shield: document 1`, ...) instead of file paths by default,
   so directory and file names in the input no longer enter the output. A
