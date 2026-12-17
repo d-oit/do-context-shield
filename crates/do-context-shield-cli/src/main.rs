@@ -116,6 +116,7 @@ fn run_sanitize(
         &files,
         destination,
         source_root,
+        args.path_output.named_headers,
     )?;
     if let Some(path) = &canary_key_file {
         let key = canary_key::read_canary_key(path)?;

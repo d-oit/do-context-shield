@@ -65,4 +65,14 @@ pub(crate) struct PathOutputArgs {
     /// sanitizing, writing, or storing any vault mapping.
     #[arg(long, requires = "path")]
     pub(crate) check: bool,
+    /// Frame multi-file stdout headers with the file name instead of a
+    /// document number. File names can contain personal data; control
+    /// characters are escaped so a name cannot add a header line. Mirrored
+    /// `--output` paths are native and unaffected.
+    #[arg(
+        long,
+        requires = "path",
+        conflicts_with_all = ["output", "in_place", "check"]
+    )]
+    pub(crate) named_headers: bool,
 }

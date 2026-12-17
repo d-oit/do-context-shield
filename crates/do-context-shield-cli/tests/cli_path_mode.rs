@@ -106,11 +106,15 @@ fn directory_walk_redacts_shared_values_with_one_placeholder() {
         "{stdout}"
     );
     assert!(!stdout.contains("alice@example.com"), "{stdout}");
-    assert!(stdout.contains("### do-context-shield: .env"), "{stdout}");
+    let first = stdout.find("### do-context-shield: document 1\n");
+    let second = stdout.find("### do-context-shield: document 2\n");
+    assert!(first.is_some() && second.is_some(), "{stdout}");
     assert!(
-        stdout.contains("### do-context-shield: app.log"),
-        "{stdout}"
+        first < second,
+        "documents keep the sorted walk order: {stdout}"
     );
+    assert!(!stdout.contains(".env"), "{stdout}");
+    assert!(!stdout.contains("app.log"), "{stdout}");
 }
 
 #[test]
