@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `sanitize --canary-key-file` now validates and prepares the marker before
+  building the pipeline or writing output. A missing, malformed, or
+  over-permissive key fails with a non-zero exit, empty stdout, and no vault
+  or audit changes. Write and flush errors for the trailing marker return an
+  error instead of panicking; a streaming consumer must still check the
+  producer exit status.
+
 - `verify --path --redact-paths` now also removes file names from skip
   warnings and scan failures on stderr. Redacted skip diagnostics name the
   report id and reason; root, traversal, decoding, budget, and detector

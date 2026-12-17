@@ -153,7 +153,10 @@ pub(crate) struct SanitizeArgs {
     #[command(flatten)]
     pub(crate) path_output: PathOutputArgs,
     /// Append a keyed canary marker (HMAC-SHA256 over the session) to the output.
-    /// The key must be owner-only on Unix or have a restrictive DACL on Windows.
+    /// The key is validated before any output or state change; the key must be
+    /// owner-only on Unix or have a restrictive DACL on Windows. A streaming
+    /// consumer must still check this command's exit status before trusting
+    /// the output.
     #[arg(long, conflicts_with_all = ["output", "in_place", "check"])]
     pub(crate) canary_key_file: Option<PathBuf>,
 }

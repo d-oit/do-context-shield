@@ -402,9 +402,9 @@
     "category": "security-contract"
   },
   {
-    "invariant": "Canary boundary markers are HMAC-SHA256 tags over a domain-separated session scope, keyed by a per-install key file that is separate from the vault key and must be owner-only on Unix; `verify-canary` fails closed (non-zero exit) on a missing, forged, wrong-session, or wrong-key marker and never echoes the checked input",
+    "invariant": "Canary boundary markers are HMAC-SHA256 tags over a domain-separated session scope, keyed by a per-install key file that is separate from the vault key and must be owner-only on Unix; `sanitize --canary-key-file` validates and prepares the marker before pipeline construction or output, so a bad key produces empty stdout and no vault or audit changes, and marker write or flush failures return an error; `verify-canary` fails closed (non-zero exit) on a missing, forged, wrong-session, or wrong-key marker and never echoes the checked input",
     "rationale": "A canary an attacker can mint proves nothing at an egress firewall, and sharing the vault key would let a leaked canary key expose vault ciphertext; a plain string comparison would leak the tag through timing, so verification goes through the MAC's constant-time verifier",
-    "sensor": "cargo test -p do-context-shield-core canary + cargo test -p do-context-shield (CLI suites)",
+    "sensor": "cargo test -p do-context-shield-core canary + cargo test -p do-context-shield --test cli_canary + cargo test -p do-context-shield --bin do-context-shield path_mode::tests",
     "category": "security-contract"
   },
   {
