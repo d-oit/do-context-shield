@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   errors give a stable reason without the path. Unredacted runs keep the
   local diagnostics unchanged.
 
+- `inspect --path` and `sanitize --path --check` now report the same
+  `coverage` object (`complete`, `selected`, `scanned`) and `skipped` list
+  as `verify --path`, with stable 1-based ids and skip reasons, so an
+  automation that reads only the JSON can tell a complete scan from one
+  that skipped a binary or oversized candidate. Scanned entries also keep
+  a stable `id`. Skip reasons never contain a matched value, both commands
+  keep their warning-only exit behavior, write no vault or audit state, and
+  the stdin report shapes stay unchanged. Use `verify --path` for a CI
+  gate that must fail closed on incomplete coverage.
+
 - `sanitize --path` frames multiple documents on stdout with numbered headers
   (`### do-context-shield: document 1`, ...) instead of file paths by default,
   so directory and file names in the input no longer enter the output. A

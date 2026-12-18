@@ -10,6 +10,7 @@
 
 use crate::cli::{PipelineSelection, VerifyArgs, VerifyOutput};
 use crate::config::{self, CliSelection};
+use crate::coverage::{self, Coverage, SkippedReport};
 use crate::input::{self, InputKind, Selection};
 use crate::pipeline::inspect_pipeline;
 use crate::status::{ExitStatus, Failure};
@@ -32,17 +33,6 @@ struct FileReport {
     failed: bool,
 }
 
-/// One candidate the walker excluded from the selected set.
-#[derive(Serialize)]
-struct SkippedReport {
-    /// Identifier continuing the scanned order.
-    id: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    path: Option<String>,
-    /// `binary` or `oversized`; never a value or a size.
-    reason: &'static str,
-}
-
 /// Aggregate counts over the scanned documents.
 #[derive(Serialize)]
 struct Totals {
@@ -51,17 +41,6 @@ struct Totals {
     secrets_present: bool,
     failed: bool,
     skipped: usize,
-}
-
-/// How much of the selection this report covers.
-#[derive(Serialize)]
-struct Coverage {
-    /// False when a selected candidate was skipped or could not be read.
-    complete: bool,
-    /// Documents plus skipped candidates the selection included.
-    selected: usize,
-    /// Documents actually scanned.
-    scanned: usize,
 }
 
 /// The `verify --path` report: per-file counts, secret flags, and totals.
@@ -186,26 +165,12 @@ fn scan_path(
             failed,
         });
     }
-    let scanned = selection.files.len();
-    let skipped: Vec<SkippedReport> = selection
-        .skipped
-        .iter()
-        .enumerate()
-        .map(|(index, candidate)| SkippedReport {
-            id: scanned + index + 1,
-            path: report_path(&candidate.display, redact_paths),
-            reason: candidate.reason.label(),
-        })
-        .collect();
-    let complete = skipped.is_empty();
+    let (coverage, skipped) = coverage::summarize(selection, redact_paths);
+    let complete = coverage.complete;
     let failed = totals.failed;
     let report = PathReport {
         files,
-        coverage: Coverage {
-            complete,
-            selected: scanned + selection.skipped.len(),
-            scanned,
-        },
+        coverage,
         skipped,
         totals,
         fail_on: fail_on.to_owned(),
