@@ -26,8 +26,9 @@ placeholders.
 - `gate_modes` selects modes whose case-level false positives or false
   negatives fail CI. The checked-in corpus gates deterministic regex cases, the
   decode and extended cases that need an encoded form, the entropy case that
-  needs an unlabelled high-entropy token, and nine negatives (benign Base64, a
-  commit hash, a synthetic tax identifier, a tax identifier with separators, an
+  needs an unlabelled high-entropy token, the German/English coding fixtures
+  with their matched controls, and earlier negatives (benign Base64, a commit
+  hash, a synthetic tax identifier, a tax identifier with separators, an
   encoded tax identifier, an IBAN with a bad checksum, an unlabelled
   passport-shaped order code, an unlabelled release date, and a routing number
   with a bad checksum) that no local mode may report;
@@ -48,10 +49,10 @@ placeholders.
 
   | Mode | Gated positives | Gated negatives |
   | --- | --- | --- |
-  | `regex` | 15 | 16 |
-  | `decode` | 8 | 9 |
+  | `regex` | 27 | 28 |
+  | `decode` | 14 | 9 |
   | `entropy` | 1 | 3 |
-  | `extended` | 9 | 9 |
+  | `extended` | 15 | 9 |
 
   Update the table with the corpus whenever a gate changes.
 - `manual_review_priority` marks sensitive misses, especially credential

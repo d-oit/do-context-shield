@@ -108,6 +108,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Expanded the detection-quality corpus (`dcs-detector-quality-v9`, 61 cases)
+  with 24 German/English coding fixtures across bug reports, stack traces,
+  config snippets, CI output, git metadata, and code comments, each paired with
+  a matched control and gated. Prior gates stay; the single documented
+  credential gap is unchanged. Measurements are in
+  `docs/test-evidence/extended-preset-quality.md`.
+
 - The detection-quality corpus (`dcs-detector-quality-v8`, 37 cases) gates a
   positive and a negative case for every local mode: `regex`, `decode`,
   `entropy`, and `extended`. Nine negatives are gated — benign Base64 of
