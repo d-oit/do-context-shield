@@ -1,0 +1,20 @@
+{
+  "$schema_version": "1.0",
+  "adopter_repository": "d-o-hub/do-harness",
+  "shared_skills": [
+    {
+      "id": "private-data-handling",
+      "source_repo": "d-oit/do-context-shield",
+      "canonical_path": ".agents/skills/private-data/references/portable.md",
+      "pinned_commit": "0000000000000000000000000000000000000000",
+      "digest": "sha256:3e795eb3e09af3258a01ea21a896d6af2a86f3092bb1764f8ef84fa7c042eb3f",
+      "adaptations": [
+        "Injected do-harness sensor check."
+      ],
+      "local_snapshot": {
+        "path": "tests/fixtures/shared-skills/snapshots/portable-v1.md",
+        "digest": "sha256:3e795eb3e09af3258a01ea21a896d6af2a86f3092bb1764f8ef84fa7c042eb3f"
+      }
+    }
+  ]
+}

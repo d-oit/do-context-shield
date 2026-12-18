@@ -610,5 +610,11 @@
     "rationale": "Post-transformation disclosure must be measured on the actual emitted payloads and channels with independent annotations, not inferred from detector or verify results (issue #294)",
     "sensor": "cargo test -p do-context-shield --test cli_residual_disclosure",
     "category": "security-contract"
+  },
+  {
+    "invariant": "The shared-skills gate separates local checksum validation (path existence, SHA-256 digest, 40-hex commit syntax, explicit adaptations, duplicate pin IDs) from offline provenance verification: an adopter pin must match a reviewed export record in `.agents/exported-skills.json` on source repository, skill ID, canonical path, digest, and declared revision, a historical pin whose revision has no reviewed record passes only with an explicit repository-local `local_snapshot` `{path, digest}` whose bytes match the pin digest and whose identity still matches a reviewed record, an unavailable revision is never reported as verified (strict mode fails with `provenance unverified`; `--allow-unverified-provenance` downgrades only that case to a warning), duplicate export IDs fail, and the gate makes no network calls",
+    "rationale": "The adopter path previously checked only local file bytes and commit syntax, so changing the skill ID, source repository, or commit still printed OK even though identity and provenance were unverified; an offline gate cannot fetch a revision, so it must compare against reviewed export records or explicit local snapshots and report unverified provenance instead of claiming verification (issue #290)",
+    "sensor": "python3 tests/test_shared_skills.py + shared-skills sensor (scripts/check-shared-skills.sh)",
+    "category": "security-contract"
   }
 ]

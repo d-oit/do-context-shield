@@ -59,7 +59,46 @@ def main():
         sys.exit(1)
     print("PASS: missing_path_adopter correctly failed closed on missing path.")
 
-    # 6. Default execution (export manifest check)
+    # 6. Provenance: strict verification rejects identity changes even when
+    #    the local file bytes still match the digest.
+    for fixture, expected in [
+        ("wrong_id_adopter.json", "no reviewed export record for skill id 'unknown'"),
+        ("wrong_source_adopter.json", "does not match reviewed export repository"),
+        ("wrong_commit_adopter.json", "provenance unverified: no reviewed export record for revision"),
+        ("missing_record_adopter.json", "no reviewed export record for skill id 'unreviewed-skill'"),
+        ("duplicate_ids_adopter.json", "duplicate pin id 'private-data-handling'"),
+    ]:
+        rc, out = run_check(FIXTURES / fixture)
+        if rc == 0 or expected not in out or "shared-skills check OK." in out:
+            print(f"FAIL: {fixture} did not fail strict provenance as expected. rc={rc}, output:\n{out}")
+            sys.exit(1)
+        print(f"PASS: {fixture} rejected by strict provenance verification.")
+
+    # 7. A historical pin passes with an explicit repository-local snapshot.
+    rc, out = run_check(FIXTURES / "historical_pin_adopter.json")
+    if rc != 0 or "shared-skills check OK." not in out:
+        print(f"FAIL: historical_pin_adopter failed with a valid local snapshot. rc={rc}, output:\n{out}")
+        sys.exit(1)
+    print("PASS: historical_pin_adopter verified through its explicit local snapshot.")
+
+    # 8. Without a local snapshot, an unavailable revision fails strict mode and
+    #    is reported as unverified (not OK) in lenient offline mode.
+    rc, out = run_check(FIXTURES / "wrong_commit_adopter.json")
+    if rc == 0 or "provenance unverified" not in out:
+        print(f"FAIL: wrong_commit_adopter strict provenance gave unexpected result. rc={rc}, output:\n{out}")
+        sys.exit(1)
+    proc = subprocess.run(
+        ["bash", str(SCRIPT), "--adopter", str(FIXTURES / "wrong_commit_adopter.json"), "--allow-unverified-provenance"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0 or "provenance unverified" not in proc.stdout or "shared-skills check OK." in proc.stdout:
+        print(f"FAIL: lenient provenance mode was not reported as unverified. rc={proc.returncode}, output:\n{proc.stdout}{proc.stderr}")
+        sys.exit(1)
+    print("PASS: unavailable revision is reported as unverified provenance, never as verified.")
+
+    # 9. Default execution (export manifest check)
     proc = subprocess.run(["bash", str(SCRIPT)], cwd=ROOT, capture_output=True, text=True)
     if proc.returncode != 0 or "shared-skills check OK." not in proc.stdout:
         print(f"FAIL: default export manifest check failed. rc={proc.returncode}, output:\n{proc.stdout}{proc.stderr}")

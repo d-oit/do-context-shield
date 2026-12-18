@@ -38,8 +38,9 @@ This repository exports portable, language-neutral safety workflows defined in `
 
 1. **Deterministic Pinning**: Adopters pin exported items by canonical path, 40-character git commit SHA (`pinned_commit`), and SHA-256 content digest (`digest`). Unpinned moving refs (e.g. `main`, `latest`) fail closed.
 2. **Explicit Adaptations**: Adopters must declare local adaptations (`adaptations`) mapping abstract workflows to native language or runtime mechanics (e.g., Replacing CLI flags with stdio RPC or native SDK calls).
-3. **Drift Verification**: `bash scripts/check-shared-skills.sh` (sensor `shared-skills`) computes SHA-256 digests against pinned content. Upstream changes trigger explicit drift warnings rather than silent updates.
-4. **Fail-Closed Gate**: Missing paths, digest mismatches, unpinned moving refs, or unknown schema versions fail verification.
+3. **Drift Verification**: `bash scripts/check-shared-skills.sh` (sensor `shared-skills`) computes SHA-256 digests against pinned content. Upstream changes trigger explicit drift warnings rather than silent updates. Local checksum validation (path, digest, commit syntax, adaptations, duplicate IDs) is separate from provenance verification.
+4. **Provenance Verification (offline)**: A pin must match a reviewed export record in `.agents/exported-skills.json` on source repository, skill ID, canonical path, digest, and declared revision. A historical pin whose revision has no reviewed record passes only with an explicit `local_snapshot` `{path, digest}` kept inside the repository; its bytes are checked locally and the reviewed record still confirms the identity. No network calls are made, so an unavailable revision is reported as unverified provenance, never as verified: strict mode fails it, and `--allow-unverified-provenance` downgrades only that case to a warning without claiming full verification.
+5. **Fail-Closed Gate**: Missing paths, digest mismatches, unpinned moving refs, duplicate IDs, identity mismatches, unverified revisions, or unknown schema versions fail verification.
 
 *Disclaimer*: Generic checklist coverage guides local agent behavior but does not mechanically prove client integrations sanitize context without runtime integration tests.
 
