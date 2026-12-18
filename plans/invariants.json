@@ -604,5 +604,11 @@
     "rationale": "Developer metadata must be distinguished between tool-added file names and useful user-content source locations; shared path reports and diagnostics need one consistent redaction policy, and residual free-form metadata risks must be documented instead of hidden (issue #296)",
     "sensor": "cargo test -p do-context-shield --test cli_developer_metadata",
     "category": "security-contract"
+  },
+  {
+    "invariant": "Public CLI and MCP sanitization outputs, diagnostics, and audit output keep no hand-annotated forbidden credentials or personal identifiers, preserve annotated allowed controls and JSON parseability, restore identifiers only in the right vault session while secrets stay redacted, and never echo forbidden values in error responses; the residual-disclosure checker must flag a raw leaking output and a lost control",
+    "rationale": "Post-transformation disclosure must be measured on the actual emitted payloads and channels with independent annotations, not inferred from detector or verify results (issue #294)",
+    "sensor": "cargo test -p do-context-shield --test cli_residual_disclosure",
+    "category": "security-contract"
   }
 ]
