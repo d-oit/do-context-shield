@@ -268,21 +268,15 @@ fn message(text: &str) -> VaultError {
 }
 
 #[cfg(windows)]
-pub(super) fn current_user_sid() -> Option<String> {
-    use winsafe::{self as w, co};
-
-    let token = w::HACCESSTOKEN::GetCurrentThreadEffectiveToken();
-    let info = token
-        .GetTokenInformation(co::TOKEN_INFORMATION_CLASS::User)
-        .ok()?;
-    let w::TokenInfo::User(user) = info else {
-        return None;
-    };
-    user.User.Sid().map(|sid| sid.to_string())
-}
+pub(super) use do_context_shield_plugin_api::current_user_sid;
 
 #[cfg(windows)]
 /// Verify that a newly created key-file handle has the exact protected allow-list.
+///
+/// The key readers share the path-based validator in `plugin-api` (allow-list
+/// by SID for the current user, SYSTEM, and Administrators). This creation
+/// check is deliberately stricter and stays handle-based: exactly three
+/// `FILE_ALL_ACCESS` allow entries with no flags, no duplicates, nothing else.
 ///
 /// # Errors
 ///

@@ -12,6 +12,8 @@ use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
 };
 use do_context_shield_plugin_api::VaultError;
+#[cfg(any(unix, windows))]
+use do_context_shield_plugin_api::{KeyFilePermissionError, check_owner_only_key_file};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
@@ -119,99 +121,37 @@ fn key_file_read_error(error: &std::io::Error) -> VaultError {
 
 /// Reject a key file that other users on the machine could read.
 ///
-/// The message names the operation, the failure class, and the fix — never
-/// the path, the OS error text, or the mode bits, which would describe the
-/// file system layout to anyone reading a log line.
-#[cfg(unix)]
+/// The shared validator in `plugin-api` applies the same platform policy as
+/// the canary key reader; this boundary only maps the path-free category to
+/// the vault option's diagnostic. It names the operation, the failure class,
+/// and the fix — never the path, the OS error text, or the mode bits.
+#[cfg(any(unix, windows))]
 pub(super) fn check_key_file_permissions(path: &Path) -> Result<(), VaultError> {
-    use std::os::unix::fs::PermissionsExt;
-    let mode = fs::metadata(path)
-        .map_err(|error| key_file_read_error(&error))?
-        .permissions()
-        .mode();
-    if mode & 0o077 != 0 {
-        return Err(VaultError::Message(
-            "vault key file permissions must be owner-only; restrict it with `chmod 600` (the path is passed as `--vault-key-file` or `DO_CONTEXT_SHIELD_VAULT_KEY_FILE`)"
-                .to_owned(),
-        ));
-    }
-    Ok(())
+    check_owner_only_key_file(path).map_err(permission_error)
 }
-#[cfg(windows)]
-pub(super) fn check_key_file_permissions(path: &Path) -> Result<(), VaultError> {
-    fs::metadata(path).map_err(|error| key_file_read_error(&error))?;
-    let path_str = path.to_str().ok_or_else(|| {
-        VaultError::Message("cannot read the vault key file (not valid UTF-8)".to_owned())
-    })?;
-    let acl = windows_acl::acl::ACL::from_file_path(path_str, false).map_err(|_| {
-        key_file_read_error(&std::io::Error::from(std::io::ErrorKind::PermissionDenied))
-    })?;
-    let entries = acl.all().map_err(|_| {
-        key_file_read_error(&std::io::Error::from(std::io::ErrorKind::PermissionDenied))
-    })?;
-    if entries.is_empty() {
-        return Err(VaultError::Message(
-            "vault key file permissions must be owner-only; in Windows, restrict ACLs to the current user (the path is passed as `--vault-key-file` or `DO_CONTEXT_SHIELD_VAULT_KEY_FILE`)"
-                .to_owned(),
-        ));
-    }
 
-    let current_sid = crate::key_file::current_user_sid().ok_or_else(|| {
-        VaultError::Message(
-            "vault key file permissions must be owner-only; in Windows, restrict ACLs to the current user (the path is passed as `--vault-key-file` or `DO_CONTEXT_SHIELD_VAULT_KEY_FILE`)"
-                .to_owned(),
-        )
-    })?;
-
-    let mut has_owner_allow = false;
-
-    for entry in entries {
-        match entry.entry_type {
-            windows_acl::acl::AceType::AccessAllow => {
-                let sid = &entry.string_sid;
-                let is_current_user = current_sid.as_str() == sid.as_str();
-                let is_system = sid == "S-1-5-18";
-                let is_admin = sid == "S-1-5-32-544";
-                if is_current_user || is_system || is_admin {
-                    if is_current_user {
-                        has_owner_allow = true;
-                    }
-                } else {
-                    return Err(VaultError::Message(
-                        "vault key file permissions must be owner-only; in Windows, restrict ACLs to the current user (the path is passed as `--vault-key-file` or `DO_CONTEXT_SHIELD_VAULT_KEY_FILE`)"
-                            .to_owned(),
-                    ));
-                }
-            }
-            windows_acl::acl::AceType::AccessDeny
-            | windows_acl::acl::AceType::AccessDenyCallback
-            | windows_acl::acl::AceType::AccessDenyObject
-            | windows_acl::acl::AceType::AccessDenyCallbackObject
-            | windows_acl::acl::AceType::SystemAudit
-            | windows_acl::acl::AceType::SystemAuditCallback
-            | windows_acl::acl::AceType::SystemAuditObject
-            | windows_acl::acl::AceType::SystemAuditCallbackObject
-            | windows_acl::acl::AceType::SystemMandatoryLabel
-            | windows_acl::acl::AceType::SystemResourceAttribute => {
-                // Deny entries and SACL metadata do not grant access.
-            }
-            _ => {
-                // Fail closed on callback allows, object allows, and unknown ACE types.
-                return Err(VaultError::Message(
-                    "vault key file permissions must be owner-only; in Windows, restrict ACLs to the current user (the path is passed as `--vault-key-file` or `DO_CONTEXT_SHIELD_VAULT_KEY_FILE`)"
-                        .to_owned(),
-                ));
-            }
+/// Map the shared permission category to the vault option's remediation.
+#[cfg(any(unix, windows))]
+fn permission_error(error: KeyFilePermissionError) -> VaultError {
+    match error {
+        KeyFilePermissionError::Missing => {
+            key_file_read_error(&std::io::Error::from(std::io::ErrorKind::NotFound))
+        }
+        KeyFilePermissionError::UnsupportedPath => {
+            VaultError::Message("cannot read the vault key file (not valid UTF-8)".to_owned())
+        }
+        KeyFilePermissionError::Inaccessible => {
+            key_file_read_error(&std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        }
+        KeyFilePermissionError::NotOwnerOnly | KeyFilePermissionError::IdentityUnavailable => {
+            let message = if cfg!(windows) {
+                "vault key file permissions must be owner-only; in Windows, restrict ACLs to the current user (the path is passed as `--vault-key-file` or `DO_CONTEXT_SHIELD_VAULT_KEY_FILE`)"
+            } else {
+                "vault key file permissions must be owner-only; restrict it with `chmod 600` (the path is passed as `--vault-key-file` or `DO_CONTEXT_SHIELD_VAULT_KEY_FILE`)"
+            };
+            VaultError::Message(message.to_owned())
         }
     }
-
-    if !has_owner_allow {
-        return Err(VaultError::Message(
-            "vault key file permissions must be owner-only; in Windows, restrict ACLs to the current user (the path is passed as `--vault-key-file` or `DO_CONTEXT_SHIELD_VAULT_KEY_FILE`)"
-                .to_owned(),
-        ));
-    }
-    Ok(())
 }
 
 /// Encrypted vault file envelope.

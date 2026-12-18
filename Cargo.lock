@@ -636,8 +636,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
- "windows-acl",
- "winsafe",
 ]
 
 [[package]]
@@ -773,6 +771,8 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "windows-acl",
+ "winsafe",
 ]
 
 [[package]]
