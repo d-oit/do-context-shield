@@ -15,6 +15,15 @@ use std::path::Path;
 // Re-exported so the dispatcher names one destination type.
 pub(crate) use crate::destination::Destination;
 
+/// Rendering options for the stdout stream.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct StdoutOptions<'a> {
+    /// Frame multi-document headers with escaped file names.
+    pub(crate) named_headers: bool,
+    /// Prepared canary marker appended after the output.
+    pub(crate) canary: Option<&'a str>,
+}
+
 /// Header prefix framing one document's sanitized content on stdout.
 const HEADER_PREFIX: &str = "### do-context-shield: ";
 
@@ -100,7 +109,7 @@ struct InspectReport {
 ///
 /// Returns an error when the destination plan is rejected, when the pipeline
 /// fails for any document (prefixed with that document's display path), or
-/// when a target cannot be written.
+/// when a target or the prepared canary marker cannot be written.
 pub(crate) fn sanitize_files(
     pipeline: &mut PrivacyPipeline,
     scope: &ScopeId,
@@ -108,8 +117,12 @@ pub(crate) fn sanitize_files(
     files: &[LoadedFile],
     destination: Destination<'_>,
     source_root: Option<&Path>,
-    named_headers: bool,
+    stdout_options: StdoutOptions<'_>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let StdoutOptions {
+        named_headers,
+        canary,
+    } = stdout_options;
     let targets = destination::plan(files, destination, source_root)?;
     if let Destination::Dir(root) = destination {
         fs::create_dir_all(root).map_err(|error| {
@@ -144,7 +157,22 @@ pub(crate) fn sanitize_files(
             }
         }
     }
+    write_canary(&mut stdout, canary)?;
     Ok(())
+}
+
+/// Append the prepared canary marker after the output and flush it.
+///
+/// Write and flush failures are returned to the caller, so a closed or failing
+/// stdout never panics and still produces a non-zero exit status.
+fn write_canary<W: Write>(writer: &mut W, marker: Option<&str>) -> io::Result<()> {
+    let Some(marker) = marker else {
+        return Ok(());
+    };
+    writer.write_all(b"\n")?;
+    writer.write_all(marker.as_bytes())?;
+    writer.write_all(b"\n")?;
+    writer.flush()
 }
 
 /// Report per-file detected entities for `inspect --path` as JSON.
@@ -232,4 +260,50 @@ fn detect(
     pipeline
         .inspect(&file.content)
         .map_err(|error| format!("{}: {error}", file.display).into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_canary;
+    use std::io::{self, Write};
+
+    /// A writer that fails every write, like a closed stdout pipe.
+    struct FailWrite;
+
+    impl Write for FailWrite {
+        fn write(&mut self, _buffer: &[u8]) -> io::Result<usize> {
+            Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed"))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A writer that accepts bytes but fails the final flush.
+    struct FailFlush;
+
+    impl Write for FailFlush {
+        fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+            Ok(buffer.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed"))
+        }
+    }
+
+    #[test]
+    fn canary_marker_write_failure_is_returned() {
+        let mut writer = FailWrite;
+        let result = write_canary(&mut writer, Some("<!-- do-context-shield-canary: ab -->"));
+        assert!(result.is_err(), "a failing marker write must be returned");
+    }
+
+    #[test]
+    fn canary_marker_flush_failure_is_returned() {
+        let mut writer = FailFlush;
+        let result = write_canary(&mut writer, Some("<!-- do-context-shield-canary: ab -->"));
+        assert!(result.is_err(), "a failing final flush must be returned");
+    }
 }

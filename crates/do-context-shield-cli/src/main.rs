@@ -93,6 +93,16 @@ fn run_sanitize(
         let pipeline = inspect_pipeline(&resolved)?;
         return path_mode::check_files(&pipeline, &selection);
     }
+    // Prepare the canary marker before building the pipeline or writing any
+    // output: a missing, malformed, or over-permissive key must fail before a
+    // vault or audit record can be created and before sanitized text leaves.
+    let canary = canary_key_file
+        .as_deref()
+        .map(|path| -> Result<String, Box<dyn std::error::Error>> {
+            let key = canary_key::read_canary_key(path)?;
+            Ok(canary_marker(&key, &scope)?)
+        })
+        .transpose()?;
     let mut pipeline = build_pipeline(&resolved)?;
     let context = resolved.to_context();
     let destination = if args.path_output.in_place {
@@ -119,12 +129,11 @@ fn run_sanitize(
         &selection.files,
         destination,
         source_root,
-        args.path_output.named_headers,
+        path_mode::StdoutOptions {
+            named_headers: args.path_output.named_headers,
+            canary: canary.as_deref(),
+        },
     )?;
-    if let Some(path) = &canary_key_file {
-        let key = canary_key::read_canary_key(path)?;
-        print!("\n{}\n", canary_marker(&key, &scope)?);
-    }
     Ok(())
 }
 

@@ -67,6 +67,138 @@ fn sanitize_appends_a_marker_that_verifies_for_its_session() {
     );
 }
 
+/// Run `sanitize` with an invalid canary key and assert it fails before any
+/// output or state is written.
+fn assert_invalid_key_fails_before_output(
+    dir: &Path,
+    key: &Path,
+    expected: &str,
+    input_tree: Option<&Path>,
+) {
+    let vault = dir.join("vault.json");
+    let audit = dir.join("audit.jsonl");
+    let sentinel = "canary-keydir-do-not-print";
+    let mut command = cmd(dir);
+    command
+        .args(["sanitize", "--session", "s", "--vault-file"])
+        .arg(&vault)
+        .arg("--audit-file")
+        .arg(&audit)
+        .arg("--canary-key-file")
+        .arg(key);
+    if let Some(tree) = input_tree {
+        command.arg("--path").arg(tree);
+    }
+    let output = command
+        .write_stdin("Email alice@example.com today")
+        .output();
+    let Ok(output) = output else {
+        panic!("cannot run sanitize");
+    };
+    assert!(!output.status.success(), "an invalid key must fail");
+    assert!(
+        output.stdout.is_empty(),
+        "no sanitized text or marker may be emitted: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains(expected), "unexpected diagnostic: {stderr}");
+    assert!(!stderr.contains(sentinel), "key path leaked: {stderr}");
+    assert!(!vault.exists(), "vault state must not be created");
+    assert!(!audit.exists(), "audit state must not be created");
+}
+
+#[test]
+fn invalid_canary_keys_fail_before_output_or_state_for_stdin_and_path_input() {
+    let tmp = temp_dir();
+    let root = tmp.path();
+    let sentinel = "canary-keydir-do-not-print";
+    let key_dir = root.join(sentinel);
+    if let Err(error) = std::fs::create_dir(&key_dir) {
+        panic!("cannot create the canary directory: {error}");
+    }
+    let tree = root.join("input-tree");
+    if let Err(error) = std::fs::create_dir(&tree) {
+        panic!("cannot create the input tree: {error}");
+    }
+    for name in ["a.txt", "b.txt"] {
+        if let Err(error) = std::fs::write(tree.join(name), "Email bob@example.com") {
+            panic!("cannot create the input file: {error}");
+        }
+    }
+    let missing = key_dir.join("missing.key");
+    let malformed = key_file(&key_dir, "malformed.key", &"zz".repeat(32));
+
+    let mut cases: Vec<(&str, &Path, &str)> = vec![
+        ("missing", &missing, "does not exist"),
+        ("malformed", &malformed, "non-hex characters"),
+    ];
+    #[cfg(unix)]
+    let loose = {
+        use std::os::unix::fs::PermissionsExt;
+        let loose = key_file(&key_dir, "loose.key", &canary_hex());
+        if let Err(error) = std::fs::set_permissions(&loose, std::fs::Permissions::from_mode(0o644))
+        {
+            panic!("cannot widen the key file: {error}");
+        }
+        loose
+    };
+    #[cfg(unix)]
+    cases.push(("loose", &loose, "chmod 600"));
+
+    for (index, (name, key, expected)) in cases.iter().enumerate() {
+        for (mode, input_tree) in [("stdin", None), ("path", Some(tree.as_path()))] {
+            let case_dir = root.join(format!("{name}-{mode}-{index}"));
+            if let Err(error) = std::fs::create_dir(&case_dir) {
+                panic!("cannot create the case directory: {error}");
+            }
+            assert_invalid_key_fails_before_output(&case_dir, key, expected, input_tree);
+        }
+    }
+}
+
+#[test]
+fn multi_file_sanitize_appends_exactly_one_trailing_marker() {
+    let tmp = temp_dir();
+    let dir = tmp.path();
+    let key = key_file(dir, "canary.key", &canary_hex());
+    let tree = dir.join("input-tree");
+    if let Err(error) = std::fs::create_dir(&tree) {
+        panic!("cannot create the input tree: {error}");
+    }
+    for (name, body) in [
+        ("a.txt", "Email alice@example.com"),
+        ("b.txt", "Plain text"),
+    ] {
+        if let Err(error) = std::fs::write(tree.join(name), body) {
+            panic!("cannot create the input file: {error}");
+        }
+    }
+    let assert = cmd(dir)
+        .args(["sanitize", "--session", "s1", "--vault-file"])
+        .arg(dir.join("vault.json"))
+        .arg("--path")
+        .arg(&tree)
+        .arg("--canary-key-file")
+        .arg(&key)
+        .assert()
+        .success();
+    let out = String::from_utf8_lossy(&assert.get_output().stdout).into_owned();
+    assert_eq!(
+        out.matches("<!-- do-context-shield-canary: ").count(),
+        1,
+        "exactly one marker expected: {out}"
+    );
+    assert!(
+        out.trim_end().ends_with("-->"),
+        "marker must be trailing: {out}"
+    );
+    assert!(
+        verify(dir, &key, "s1", &out),
+        "same-session marker must verify: {out}"
+    );
+}
+
 #[test]
 fn marker_is_not_valid_for_another_session() {
     let tmp = temp_dir();

@@ -325,7 +325,12 @@ never on disk in the clear.
   not be readable or writable by group or others. On Windows, broad allow
   ACEs, a NULL DACL, or callback, object, and other unsupported ACE types fail
   closed. The canary key file uses the same platform-specific checks and can
-  be generated with the same command.
+  be generated with the same command. `sanitize --canary-key-file` validates
+  the key before it builds the pipeline or writes output: a missing, malformed,
+  or over-permissive key exits non-zero with empty stdout and no vault or
+  audit changes. A streaming consumer that reads sanitized text incrementally
+  must still wait for and check the producer's exit status before trusting
+  the stream.
 - `--vault-key-file <path>`, `DO_CONTEXT_SHIELD_VAULT_KEY_FILE`, or
   `[vault] vault_key_file` select it; it requires a `vault_file`.
 - A plaintext vault with a key configured is **not** rewritten silently: the
