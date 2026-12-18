@@ -61,8 +61,11 @@ pub(crate) struct PathOutputArgs {
     /// Restoration stays possible within the session scope.
     #[arg(long, requires = "path", conflicts_with = "check")]
     pub(crate) in_place: bool,
-    /// Report per-file findings (categories and counts, never values) without
-    /// sanitizing, writing, or storing any vault mapping.
+    /// Report per-file findings (categories and counts, never values) with
+    /// the shared `coverage` object and `skipped` entries (stable ids and
+    /// reasons, never values), without sanitizing, writing, or storing any
+    /// vault mapping. Skipped candidates stay a warning-only condition; use
+    /// `verify --path` for a gate that fails closed on incomplete coverage.
     #[arg(long, requires = "path")]
     pub(crate) check: bool,
     /// Frame multi-file stdout headers with the file name instead of a

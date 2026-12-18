@@ -15,6 +15,7 @@ use std::process::ExitCode;
 mod canary_key;
 mod cli;
 mod config;
+mod coverage;
 mod destination;
 mod doctor;
 mod explain;
@@ -83,17 +84,14 @@ fn run_sanitize(
         },
         config,
     );
-    let input::Selection {
-        files,
-        skipped,
-        kind,
-    } = input::select(&args.path_input)?;
-    input::warn_skipped(&skipped, None);
+    let selection = input::select(&args.path_input)?;
+    input::warn_skipped(&selection.skipped, None);
+    let kind = selection.kind;
     if args.path_output.check {
         // Check is detection-only: it must not open vault/audit state or build
         // policy, transformer, and judge plugins that this path never invokes.
         let pipeline = inspect_pipeline(&resolved)?;
-        return path_mode::check_files(&pipeline, &files);
+        return path_mode::check_files(&pipeline, &selection);
     }
     let mut pipeline = build_pipeline(&resolved)?;
     let context = resolved.to_context();
@@ -118,7 +116,7 @@ fn run_sanitize(
         &mut pipeline,
         &scope,
         &context,
-        &files,
+        &selection.files,
         destination,
         source_root,
         args.path_output.named_headers,
@@ -201,19 +199,15 @@ fn run_inspect(
     // `inspect` only runs the detector; the other stages are defaults so a
     // broken selection for them cannot fail the command.
     let pipeline = inspect_pipeline(&resolved)?;
-    let input::Selection {
-        files,
-        skipped,
-        kind,
-    } = input::select(&args.path_input)?;
-    input::warn_skipped(&skipped, None);
-    if kind == InputKind::Stdin {
-        let entities = pipeline.inspect(&files[0].content)?;
+    let selection = input::select(&args.path_input)?;
+    input::warn_skipped(&selection.skipped, None);
+    if selection.kind == InputKind::Stdin {
+        let entities = pipeline.inspect(&selection.files[0].content)?;
         serde_json::to_writer_pretty(io::stdout(), &InspectOutput { entities })?;
         println!();
         return Ok(());
     }
-    path_mode::inspect_files(&pipeline, &files)
+    path_mode::inspect_files(&pipeline, &selection)
 }
 
 fn run_forget(args: ForgetArgs, config: &config::Config) -> Result<(), Box<dyn std::error::Error>> {

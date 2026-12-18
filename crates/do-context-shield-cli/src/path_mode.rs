@@ -1,8 +1,9 @@
 //! Execution modes over loaded documents: sanitize to a destination, per-file
 //! inspect reports, and value-free check reports.
 
+use crate::coverage::{self, Coverage, SkippedReport};
 use crate::destination::{self, Target};
-use crate::input::LoadedFile;
+use crate::input::{LoadedFile, Selection};
 use do_context_shield_core::{EntitySummary, PrivacyPipeline};
 use do_context_shield_plugin_api::{ProcessingContext, ScopeId};
 use serde::Serialize;
@@ -52,6 +53,8 @@ fn write_header(
 /// Per-file finding counts; kinds sort deterministically via `BTreeMap`.
 #[derive(Serialize)]
 struct CheckFile {
+    /// Stable 1-based identifier in the report's sorted order.
+    id: usize,
     path: String,
     findings: BTreeMap<String, usize>,
     total: usize,
@@ -61,11 +64,15 @@ struct CheckFile {
 #[derive(Serialize)]
 struct CheckReport {
     files: Vec<CheckFile>,
+    skipped: Vec<SkippedReport>,
+    coverage: Coverage,
 }
 
 /// Per-file detected entities (kind, byte span, confidence; no values).
 #[derive(Serialize)]
 struct InspectFile {
+    /// Stable 1-based identifier in the report's sorted order.
+    id: usize,
     path: String,
     entities: Vec<EntitySummary>,
 }
@@ -74,6 +81,8 @@ struct InspectFile {
 #[derive(Serialize)]
 struct InspectReport {
     files: Vec<InspectFile>,
+    skipped: Vec<SkippedReport>,
+    coverage: Coverage,
 }
 
 /// Sanitize every document in one session scope, writing per `destination`.
@@ -146,20 +155,24 @@ pub(crate) fn sanitize_files(
 /// cannot be written to stdout.
 pub(crate) fn inspect_files(
     pipeline: &PrivacyPipeline,
-    files: &[LoadedFile],
+    selection: &Selection,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let mut report_files = Vec::with_capacity(files.len());
-    for file in files {
+    let mut report_files = Vec::with_capacity(selection.files.len());
+    for (index, file) in selection.files.iter().enumerate() {
         let entities = detect(pipeline, file)?;
         report_files.push(InspectFile {
+            id: index + 1,
             path: file.display.clone(),
             entities,
         });
     }
+    let (coverage, skipped) = coverage::summarize(selection, false);
     serde_json::to_writer_pretty(
         io::stdout(),
         &InspectReport {
             files: report_files,
+            skipped,
+            coverage,
         },
     )?;
     println!();
@@ -177,10 +190,10 @@ pub(crate) fn inspect_files(
 /// cannot be written to stdout.
 pub(crate) fn check_files(
     pipeline: &PrivacyPipeline,
-    files: &[LoadedFile],
+    selection: &Selection,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let mut report_files = Vec::with_capacity(files.len());
-    for file in files {
+    let mut report_files = Vec::with_capacity(selection.files.len());
+    for (index, file) in selection.files.iter().enumerate() {
         let entities = detect(pipeline, file)?;
         let mut findings: BTreeMap<String, usize> = BTreeMap::new();
         for entity in &entities {
@@ -188,15 +201,19 @@ pub(crate) fn check_files(
         }
         let total = entities.len();
         report_files.push(CheckFile {
+            id: index + 1,
             path: file.display.clone(),
             findings,
             total,
         });
     }
+    let (coverage, skipped) = coverage::summarize(selection, false);
     serde_json::to_writer_pretty(
         io::stdout(),
         &CheckReport {
             files: report_files,
+            skipped,
+            coverage,
         },
     )?;
     println!();
