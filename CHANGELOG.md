@@ -32,6 +32,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the stdin report shapes stay unchanged. Use `verify --path` for a CI
   gate that must fail closed on incomplete coverage.
 
+- `--path` now enforces `--max-file-bytes` on the bytes actually read, not
+  only on the metadata length, so a file that grows between the stat and the
+  read is skipped or rejected as oversized instead of passing a larger
+  document to a detector. Both the metadata check and the bounded read use
+  one reader path; the binary probe is limited by the per-file allowance plus
+  one overflow byte, the probe window stays fixed for aggregate accounting,
+  and the `u64::MAX` cap cannot overflow. When both the per-file cap and the
+  remaining aggregate budget are crossed, the per-file cap takes precedence
+  and a tie counts as oversized; binary candidates still skip without
+  spending budget.
+
 - `sanitize --path` frames multiple documents on stdout with numbered headers
   (`### do-context-shield: document 1`, ...) instead of file paths by default,
   so directory and file names in the input no longer enter the output. A
