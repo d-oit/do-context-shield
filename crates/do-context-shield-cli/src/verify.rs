@@ -44,10 +44,15 @@ struct Totals {
 }
 
 /// The `verify --path` report: per-file counts, secret flags, and totals.
+///
+/// `--summary` omits `files` and `skipped`, so the report size grows only with
+/// the widths of the aggregate counters. The default report keeps both lists.
 #[derive(Serialize)]
 struct PathReport {
-    files: Vec<FileReport>,
-    skipped: Vec<SkippedReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    files: Option<Vec<FileReport>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skipped: Option<Vec<SkippedReport>>,
     totals: Totals,
     coverage: Coverage,
     fail_on: String,
@@ -68,6 +73,7 @@ pub(crate) fn run(args: VerifyArgs, config: &config::Config) -> Result<ExitStatu
         fail_on,
         path_input,
         redact_paths,
+        summary,
     } = args;
     let resolved = config::resolve(
         &CliSelection {
@@ -93,7 +99,7 @@ pub(crate) fn run(args: VerifyArgs, config: &config::Config) -> Result<ExitStatu
     if selection.kind == InputKind::Stdin {
         return scan_stdin(&pipeline, &selection, &fail_on);
     }
-    scan_path(&pipeline, &selection, &fail_on, redact_paths)
+    scan_path(&pipeline, &selection, &fail_on, redact_paths, summary)
 }
 
 /// Scan the stdin payload and write the established single-document report.
@@ -132,13 +138,18 @@ fn scan_path(
     selection: &Selection,
     fail_on: &str,
     redact_paths: bool,
+    summary: bool,
 ) -> Result<ExitStatus, Failure> {
     // Skip warnings use report ids under `--redact-paths`, never a path.
     input::warn_skipped(
         &selection.skipped,
         redact_paths.then_some(selection.files.len()),
     );
-    let mut files = Vec::with_capacity(selection.files.len());
+    let mut files = if summary {
+        None
+    } else {
+        Some(Vec::with_capacity(selection.files.len()))
+    };
     let mut totals = Totals {
         files: 0,
         findings: 0,
@@ -156,23 +167,25 @@ fn scan_path(
         totals.findings += entities.len();
         totals.secrets_present |= secrets_present;
         totals.failed |= failed;
-        files.push(FileReport {
-            id: index + 1,
-            path: report_path(&file.display, redact_paths),
-            findings: count_kinds(&entities),
-            total: entities.len(),
-            secrets_present,
-            failed,
-        });
+        if let Some(files) = &mut files {
+            files.push(FileReport {
+                id: index + 1,
+                path: report_path(&file.display, redact_paths),
+                findings: count_kinds(&entities),
+                total: entities.len(),
+                secrets_present,
+                failed,
+            });
+        }
     }
     let (coverage, skipped) = coverage::summarize(selection, redact_paths);
     let complete = coverage.complete;
     let failed = totals.failed;
     let report = PathReport {
         files,
-        coverage,
-        skipped,
+        skipped: (!summary).then_some(skipped),
         totals,
+        coverage,
         fail_on: fail_on.to_owned(),
         failed,
     };
