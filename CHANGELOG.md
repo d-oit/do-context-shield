@@ -47,6 +47,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ordinary words that contain `key` or `token` do not. The case is gated as
   `german_password_assignment`.
 
+- `verify --path` accepts an opt-in `--summary` flag that emits an
+  aggregate-only report: threshold, aggregate totals, coverage, and verdict,
+  with no per-file records, per-file ids, or skip list. The default report
+  schema and statuses 0/1/2/3 are unchanged (incomplete coverage still exits
+  3 under `--fail-on none`), the summary contains no paths or matched values,
+  and its output size grows only with the aggregate counter widths on large
+  trees. Rerun without `--summary` to see which document failed or was
+  skipped.
+
 - The regex detector keeps a `date_of_birth` candidate only next to a birth
   label (`dob`, `date of birth`, `birth date`, `birthdate`, `born`,
   `Geburtsdatum`, `geboren`) within 48 bytes on either side. `MM/DD/YYYY` is

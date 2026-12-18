@@ -203,6 +203,12 @@ pub(crate) struct VerifyArgs {
     /// diagnostics use those ids for a report shared outside the workspace.
     #[arg(long, requires = "path")]
     pub(crate) redact_paths: bool,
+    /// Omit per-file records and skip entries from a `--path` report and emit
+    /// only aggregate totals, coverage, threshold, and verdict. Keeps the
+    /// report size bounded on large trees; rerun without `--summary` to see
+    /// which documents failed or were skipped.
+    #[arg(long, requires = "path")]
+    pub(crate) summary: bool,
 }
 
 #[derive(Args)]
