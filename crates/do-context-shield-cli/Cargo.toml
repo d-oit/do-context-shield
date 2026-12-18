@@ -66,9 +66,6 @@ do-context-shield-vault-json.workspace = true
 do-context-shield-mcp-server.workspace = true
 rpassword = "7"
 
-[target.'cfg(windows)'.dependencies]
-windows-acl = "0.3"
-winsafe = { version = "0.0.29", default-features = false, features = ["advapi"] }
 
 [dev-dependencies]
 assert_cmd = "2.2"

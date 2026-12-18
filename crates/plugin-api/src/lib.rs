@@ -79,11 +79,15 @@ pub struct Mapping {
 
 mod audit;
 mod context;
+mod key_permissions;
 mod placeholder;
 mod reason;
 mod secret;
 mod spans;
 mod traits;
+#[cfg(windows)]
+pub use key_permissions::current_user_sid;
+pub use key_permissions::{KeyFilePermissionError, check_owner_only_key_file};
 pub use reason::{DecisionReason, ReasonCode};
 
 pub use audit::{

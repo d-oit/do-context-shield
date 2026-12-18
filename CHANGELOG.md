@@ -40,6 +40,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   headers; control characters in a name are escaped so a filename cannot add
   a header line.
 
+- The vault key reader and the canary key reader now share one owner-only
+  permission validator in `plugin-api` (Unix mode check or Windows path ACL
+  allow-list for the effective user, SYSTEM, and Administrators), with the
+  Windows effective-token identity lookup shared too. Each boundary maps the
+  path-free failure category to its own option name and remediation; the
+  handle-based Windows key-creation check stays separate and deliberately
+  stricter. The CLI drops its direct `windows-acl` and `winsafe` dependencies.
+
 - `generic_secret` recognises German labels: `Passwort`, `Kennwort`,
   `Zugangstoken`, and `Geheimnis` assignments are secrets too. The German
   alternatives need no word boundary, so a compound such as

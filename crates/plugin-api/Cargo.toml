@@ -20,3 +20,8 @@ thiserror.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+tempfile = "3"
+
+[target.'cfg(windows)'.dependencies]
+windows-acl = "0.3"
+winsafe = { version = "0.0.29", default-features = false, features = ["advapi"] }
