@@ -193,22 +193,9 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
 
-    /// Lowercase hex digits for the unique temporary-file suffix.
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-
-    /// Create an owner-only file in the temporary directory under a unique name.
-    fn temp_file(name: &str, mode: u32) -> std::path::PathBuf {
-        let mut suffix = [0_u8; 8];
-        assert!(
-            getrandom::fill(&mut suffix).is_ok(),
-            "cannot generate a temporary file suffix"
-        );
-        let mut suffix_text = String::with_capacity(16);
-        for byte in suffix {
-            suffix_text.push(HEX[usize::from(byte >> 4)] as char);
-            suffix_text.push(HEX[usize::from(byte & 0x0f)] as char);
-        }
-        let path = std::env::temp_dir().join(format!("dcs-key-perm-{name}-{suffix_text}"));
+    /// Create a file with `mode` below `dir`.
+    fn file_in(dir: &std::path::Path, name: &str, mode: u32) -> std::path::PathBuf {
+        let path = dir.join(name);
         if let Err(error) = fs::write(&path, "key material placeholder") {
             panic!("cannot write {}: {error}", path.display());
         }
@@ -220,6 +207,10 @@ mod tests {
 
     #[test]
     fn owner_only_mode_table_is_enforced() {
+        let dir = match tempfile::tempdir() {
+            Ok(dir) => dir,
+            Err(error) => panic!("cannot create a temp directory: {error}"),
+        };
         let cases = [
             (0o600, Ok(())),
             (0o400, Ok(())),
@@ -229,16 +220,18 @@ mod tests {
             (0o644, Err(KeyFilePermissionError::NotOwnerOnly)),
         ];
         for (mode, expected) in cases {
-            let path = temp_file(&format!("mode-{mode:o}"), mode);
+            let path = file_in(dir.path(), &format!("mode-{mode:o}"), mode);
             assert_eq!(check_owner_only_key_file(&path), expected, "mode {mode:o}");
-            let _ = fs::remove_file(path);
         }
     }
 
     #[test]
     fn missing_file_is_a_missing_category() {
-        let path = std::env::temp_dir().join("dcs-key-perm-definitely-missing");
-        let _ = fs::remove_file(&path);
+        let dir = match tempfile::tempdir() {
+            Ok(dir) => dir,
+            Err(error) => panic!("cannot create a temp directory: {error}"),
+        };
+        let path = dir.path().join("missing.key");
         assert_eq!(
             check_owner_only_key_file(&path),
             Err(KeyFilePermissionError::Missing)
