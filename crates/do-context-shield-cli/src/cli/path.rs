@@ -24,7 +24,12 @@ pub(crate) struct PathInputArgs {
     #[arg(long, value_name = "COUNT", default_value_t = 512, requires = "path")]
     pub(crate) max_files: usize,
     /// Per-file size cap in bytes; larger files are skipped with a warning in
-    /// directory mode and fail in single-file mode.
+    /// directory mode and fail in single-file mode. The cap is enforced on
+    /// the bytes actually read (the binary probe is limited by the cap plus
+    /// one overflow byte), so a file that grows during the read is still
+    /// oversized. When both this cap and the remaining `--max-total-bytes`
+    /// budget are crossed, this cap takes precedence; a tie counts as
+    /// oversized.
     #[arg(
         long,
         value_name = "BYTES",

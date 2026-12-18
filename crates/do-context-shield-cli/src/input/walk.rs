@@ -211,11 +211,19 @@ fn walk_directory(
     Ok((files, skipped))
 }
 
-/// Read and classify one file under `limits`, stopping at `budget` when set.
+/// Read and classify one file under `limits`, stopping once the tighter of
+/// the per-file cap and the remaining aggregate budget is crossed.
+///
+/// The metadata length stays a fast rejection, but the read itself also
+/// enforces the cap, so a file that grows between the stat and the read can
+/// never pass a truncated prefix to a detector. Precedence when both limits
+/// are crossed: a file above the per-file cap is oversized even when the
+/// aggregate budget is also crossed, a binary candidate stays a binary skip
+/// without spending budget, and a tie counts as the per-file cap.
 ///
 /// # Errors
 ///
-/// Returns an error when the file cannot be read, when it is larger than the
+/// Returns an error when the file cannot be read or stat, when it exceeds the
 /// remaining aggregate budget, or when its bytes are not valid UTF-8:
 /// undecoded content never passes through.
 fn read_file(
@@ -233,96 +241,107 @@ fn read_file(
     if size > limits.max_file_bytes {
         return Ok(FileRead::Oversized { size });
     }
-    let bytes = match budget {
-        Some(budget) => match read_within(path, budget)? {
-            Bounded::Binary => return Ok(FileRead::Binary),
-            Bounded::Bytes(bytes) => bytes,
-        },
-        None => fs::read(path).map_err(|error| InputError::Read {
-            path: path.display().to_string(),
-            detail: error.to_string(),
-            kind: error.kind(),
-        })?,
-    };
-    if is_binary(&bytes) {
-        return Ok(FileRead::Binary);
+    let file = fs::File::open(path).map_err(|error| read_error(path, &error))?;
+    match read_limited(
+        std::io::BufReader::new(file),
+        limits.max_file_bytes,
+        budget,
+        path,
+    )? {
+        Bounded::Binary => Ok(FileRead::Binary),
+        Bounded::Oversized { size } => Ok(FileRead::Oversized { size }),
+        Bounded::Bytes(bytes) => {
+            String::from_utf8(bytes)
+                .map(FileRead::Text)
+                .map_err(|_| InputError::InvalidUtf8 {
+                    path: path.display().to_string(),
+                })
+        }
     }
-    String::from_utf8(bytes)
-        .map(FileRead::Text)
-        .map_err(|_| InputError::InvalidUtf8 {
-            path: path.display().to_string(),
-        })
 }
 
-/// A budgeted read outcome.
+/// A bounded read outcome.
 pub(super) enum Bounded {
     /// The leading probe window contains a NUL byte.
     Binary,
-    /// Decoded bytes within the remaining budget.
+    /// The file grew past the per-file `--max-file-bytes` cap; `size` is the
+    /// bounded count of bytes read (cap plus one overflow byte).
+    Oversized { size: u64 },
+    /// Decoded bytes within the per-file cap and the remaining budget.
     Bytes(Vec<u8>),
 }
 
-/// Read one file under the remaining budget without reading it whole.
+/// Read one file without passing the per-file cap or the remaining aggregate
+/// budget, using one bounded reader for both cases.
 ///
-/// The leading probe window is read first, so a binary candidate is skipped
-/// without spending budget. A text document is then read with at most the
-/// remaining budget plus one probe byte, and the truncated prefix is discarded.
-///
-/// # Errors
-///
-/// Returns an error when the file cannot be read or exceeds the budget.
-fn read_within(path: &Path, budget: Budget) -> Result<Bounded, InputError> {
-    let file = fs::File::open(path).map_err(|error| InputError::Read {
-        path: path.display().to_string(),
-        detail: error.to_string(),
-        kind: error.kind(),
-    })?;
-    read_limited(std::io::BufReader::new(file), budget, path)
-}
-
-/// Read the probe window plus at most the remaining budget plus one probe byte.
+/// The leading probe window is limited by the per-file allowance plus one
+/// overflow byte, so a small cap is enforced during the probe and a binary
+/// candidate is still classified before the aggregate budget. A text document
+/// is then read into the same buffer with at most one overflow byte past the
+/// tighter limit; the overflow byte is discarded, never returned or decoded.
 ///
 /// # Errors
 ///
-/// Returns the fail-closed over-budget diagnostic when the probe byte arrives,
-/// and the reader's I/O error otherwise.
+/// Returns an error when the file cannot be read or exceeds the remaining
+/// aggregate budget.
 pub(super) fn read_limited(
     mut reader: impl Read,
-    budget: Budget,
+    max_file_bytes: u64,
+    budget: Option<Budget>,
     path: &Path,
 ) -> Result<Bounded, InputError> {
+    // Overflow-safe: a `u64::MAX` cap cannot exceed cap + 1, so saturate.
+    let probe_limit = (BINARY_PROBE_BYTES as u64).min(max_file_bytes.saturating_add(1));
     let mut bytes = Vec::new();
     reader
         .by_ref()
-        .take(BINARY_PROBE_BYTES as u64)
+        .take(probe_limit)
         .read_to_end(&mut bytes)
-        .map_err(|error| InputError::Read {
-            path: path.display().to_string(),
-            detail: error.to_string(),
-            kind: error.kind(),
-        })?;
+        .map_err(|error| read_error(path, &error))?;
+    if bytes.len() as u64 > max_file_bytes {
+        return Ok(Bounded::Oversized {
+            size: bytes.len() as u64,
+        });
+    }
     if is_binary(&bytes) {
         return Ok(Bounded::Binary);
     }
-    let remaining = budget.remaining();
-    if bytes.len() as u64 > remaining {
-        return Err(budget.over(path));
-    }
-    let mut rest = Vec::new();
+    let limit = match budget {
+        Some(budget) => {
+            let remaining = budget.remaining();
+            if bytes.len() as u64 > remaining {
+                return Err(budget.over(path));
+            }
+            remaining.min(max_file_bytes)
+        }
+        None => max_file_bytes,
+    };
+    let extra = limit.saturating_sub(bytes.len() as u64).saturating_add(1);
     reader
         .by_ref()
-        .take(remaining - bytes.len() as u64 + 1)
-        .read_to_end(&mut rest)
-        .map_err(|error| InputError::Read {
-            path: path.display().to_string(),
-            detail: error.to_string(),
-            kind: error.kind(),
-        })?;
-    bytes.extend_from_slice(&rest);
-    if bytes.len() as u64 > remaining {
-        return Err(budget.over(path));
+        .take(extra)
+        .read_to_end(&mut bytes)
+        .map_err(|error| read_error(path, &error))?;
+    if bytes.len() as u64 > limit {
+        if let Some(budget) = budget {
+            if budget.remaining() < max_file_bytes {
+                return Err(budget.over(path));
+            }
+        }
+        return Ok(Bounded::Oversized {
+            size: bytes.len() as u64,
+        });
     }
     Ok(Bounded::Bytes(bytes))
+}
+
+/// Wrap a reader I/O failure as the path-aware read error.
+fn read_error(path: &Path, error: &std::io::Error) -> InputError {
+    InputError::Read {
+        path: path.display().to_string(),
+        detail: error.to_string(),
+        kind: error.kind(),
+    }
 }
 
 /// A leading NUL byte in the first [`BINARY_PROBE_BYTES`] marks a binary file.
