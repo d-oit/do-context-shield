@@ -24,6 +24,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default stdout headers stay numbered. Added developer-metadata channel
   regression fixtures and the matrix in `docs/architecture.md` (issue #296).
 
+- The shared-skills gate separates local checksum validation from offline
+  provenance verification. An adopter pin must match a reviewed export record
+  in `.agents/exported-skills.json` on source repository, skill ID, canonical
+  path, digest, and declared revision. A historical pin whose revision has no
+  reviewed record passes only with an explicit repository-local
+  `local_snapshot` `{path, digest}`; otherwise strict verification fails with
+  `provenance unverified` instead of printing OK. `--allow-unverified-provenance`
+  downgrades only that case to a warning and never fetches the network.
+  Duplicate pin or export IDs also fail.
+
 - `verify --path --redact-paths` now also removes file names from skip
   warnings and scan failures on stderr. Redacted skip diagnostics name the
   report id and reason; root, traversal, decoding, budget, and detector
