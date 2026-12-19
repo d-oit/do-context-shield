@@ -4,6 +4,16 @@ Only active work, external or approval blockers, and documented residual risks b
 
 The do-harness task runtime (`.do-harness/agent_state.db`, `do-harness task list`) is the live task record; `plans/tasks.json` is its exported snapshot, not the active backlog. Promote actionable work with `do-harness task add "<title>" --method <name>`. Do not keep completed work in this file.
 
+## Active work
+
+### Maintenance review window (#299)
+
+- **Status**: active
+- **Window**: 2026-12-18 to 2027-02-16; the review date does not authorize archival.
+- **Progress**: safety/correctness work #283–#287, #290, #294, #295, and #296 is implemented through PRs with evidence tests. #297 (GLiNER2/hybrid comparison) and #298 (combined identifiers) are deferred by decision records because no recurring usage gap is confirmed.
+- **Follow-ups**: use the current CLI/MCP on ordinary coding tasks (trace preparation, sanitized diffs, generated-output checks) and keep a local weekly aggregate tally of eligible tasks, uses, useful catches, misses, broken context, restore failures, bypass reasons, and maintenance time. Publish aggregate counts only; no telemetry, project names, raw prompts, credentials, paths, or vault records. On 2027-02-16 summarize and record the decision in `docs/decisions/` with evidence in `docs/test-evidence/`; keep #297/#298 deferred unless a repeated gap appears.
+- **References**: [GLiNER2 comparison evidence](../docs/test-evidence/gliner2-comparison.md), [combined-identifier decision](../docs/decisions/2026-12-19-defer-combined-identifiers.md), [extended-preset quality evidence](../docs/test-evidence/extended-preset-quality.md).
+
 ## External blockers
 
 ### Claude Code end-to-end client probe
@@ -22,6 +32,13 @@ The do-harness task runtime (`.do-harness/agent_state.db`, `do-harness task list
 - **Risk**: a credential occurrence that never matches a detector boundary can remain raw; the central redaction postcondition cannot check a value that was never detected. This is an explicit limitation, not an implementation task under the current hold decision.
 - **OWASP cross-reference**: This held detection gap is a partial LLM02:2026 coverage item in the [crosswalk](../docs/owasp-llm-2026.md); the current hold decision remains unchanged.
 - **Evidence**: the 2026-10-20 workspace mutation re-dispatch recorded zero missed mutants, but mutation scores do not prove security and do not resolve this residual. See the [decision record](../docs/decisions/2026-10-20-glued-only-secret-detection.md) and [mutation/fuzz evidence](../docs/test-evidence/mutation-fuzz-runs.md).
+
+### Free-form developer metadata in pasted content stays raw
+
+- **Status**: residual-risk
+- **Risk**: internal hostnames, private remote names, HOME paths, cloud account IDs, and non-secret CI variables inside pasted traces are not default detector rules. Broad path/host scanning would remove useful source locations and needs utility and false-positive evidence before becoming a default; tool-added file names are separated through `--redact-paths`.
+- **Mitigation**: detected emails/keys/assignments are redacted; relative source locations, path separators, and stack line numbers survive. Shared `--path` output should use `--redact-paths` or `verify --path --summary`.
+- **Evidence**: [developer-metadata channel matrix](../docs/architecture.md#developer-metadata-channel-matrix), `crates/do-context-shield-cli/tests/cli_developer_metadata.rs`.
 
 ### Ambiguous shapes need a label or a checksum
 

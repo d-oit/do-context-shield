@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Recorded the #297 GLiNER2/hybrid comparison as deferred with an unmeasured
+  comparison table and provisional review budgets in
+  `docs/test-evidence/gliner2-comparison.md` and
+  `docs/decisions/2026-12-19-defer-gliner2-comparison.md`; recorded the #298
+  combined-identifier experiment as deferred in
+  `docs/decisions/2026-12-19-defer-combined-identifiers.md`. The #299
+  maintenance review window and the free-form metadata residual risk are tracked
+  in `plans/backlog.md`.
+
 - `sanitize --canary-key-file` now validates and prepares the marker before
   building the pipeline or writing output. A missing, malformed, or
   over-permissive key fails with a non-zero exit, empty stdout, and no vault
