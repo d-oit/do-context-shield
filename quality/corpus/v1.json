@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "revision": "dcs-detector-quality-v8",
+  "revision": "dcs-detector-quality-v9",
   "license": "CC0-1.0",
   "provenance": "Maintainer-authored synthetic examples only; no external corpus, customer records, or production credentials. Email addresses use example.com, database hosts use example.test, and account-shaped tokens and identifiers are explicitly non-issued test strings.",
   "span_unit": "unicode_scalar_values_zero_based_half_open",
@@ -326,6 +326,220 @@
       "text": "Committed 3f786850e387550fdab836ed7e6dc881de23001b to the log.",
       "gate_modes": ["regex", "decode", "entropy", "extended"],
       "entities": []
+    },
+    {
+      "id": "bug_report_german_email_positive",
+      "category": "bug_report",
+      "text": "Fehlerbericht: Kontakt qa.person@example.com meldet Absturz in Modul Export.",
+      "gate_modes": ["regex"],
+      "entities": [
+        {"kind": "email", "surface": "qa.person@example.com", "start_char": 23, "end_char": 44, "modes": ["regex", "decode", "extended", "gliner2", "hybrid"]}
+      ]
+    },
+    {
+      "id": "bug_report_german_control",
+      "category": "bug_report",
+      "text": "Fehlerbericht: Lauf 2026-12-18 meldet Absturz in Modul Export.",
+      "gate_modes": ["regex"],
+      "entities": [
+      ]
+    },
+    {
+      "id": "stack_trace_german_secret_positive",
+      "category": "stack_trace",
+      "text": "Stacktrace:\n  at loader (config.rs:42)\n  Passwort = \"TEST_ONLY_NOT_A_REAL_SECRET_0007\"",
+      "gate_modes": ["regex", "decode", "extended"],
+      "manual_review_priority": "credential",
+      "entities": [
+        {"kind": "generic_secret", "surface": "Passwort = \"TEST_ONLY_NOT_A_REAL_SECRET_0007\"", "start_char": 41, "end_char": 86, "modes": ["regex", "decode", "extended", "hybrid"]}
+      ]
+    },
+    {
+      "id": "stack_trace_german_control",
+      "category": "stack_trace",
+      "text": "Stacktrace:\n  at loader (config.rs:42)\n  retry = 3",
+      "gate_modes": ["regex"],
+      "entities": [
+      ]
+    },
+    {
+      "id": "config_snippet_german_secret_positive",
+      "category": "config_snippet",
+      "text": "[secrets]\nPasswort = \"TEST_ONLY_NOT_A_REAL_SECRET_0004\"\n",
+      "gate_modes": ["regex", "decode", "extended"],
+      "manual_review_priority": "credential",
+      "entities": [
+        {"kind": "generic_secret", "surface": "Passwort = \"TEST_ONLY_NOT_A_REAL_SECRET_0004\"", "start_char": 10, "end_char": 55, "modes": ["regex", "decode", "extended", "hybrid"]}
+      ]
+    },
+    {
+      "id": "config_snippet_german_control",
+      "category": "config_snippet",
+      "text": "[secrets]\nretry = 3\nmode = \"safe\"\n",
+      "gate_modes": ["regex"],
+      "entities": [
+      ]
+    },
+    {
+      "id": "ci_output_german_key_positive",
+      "category": "ci_output",
+      "text": "CI-Lauf Deployment: Schlüssel sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL bereit",
+      "gate_modes": ["regex"],
+      "manual_review_priority": "credential",
+      "entities": [
+        {"kind": "openai_project_key", "surface": "sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL", "start_char": 30, "end_char": 94, "modes": ["regex", "decode", "extended", "hybrid"]},
+        {"kind": "api_key", "surface": "sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL", "start_char": 30, "end_char": 94, "modes": ["gliner2"]}
+      ]
+    },
+    {
+      "id": "ci_output_german_control",
+      "category": "ci_output",
+      "text": "CI-Lauf: Artefakt 2026-12-18 bereit",
+      "gate_modes": ["regex"],
+      "entities": [
+      ]
+    },
+    {
+      "id": "git_metadata_german_email_positive",
+      "category": "git_metadata",
+      "text": "commit 1a2b3c4d\nAutor: qa.person@example.com\n",
+      "gate_modes": ["regex"],
+      "entities": [
+        {"kind": "email", "surface": "qa.person@example.com", "start_char": 23, "end_char": 44, "modes": ["regex", "decode", "extended", "gliner2", "hybrid"]}
+      ]
+    },
+    {
+      "id": "git_metadata_german_control",
+      "category": "git_metadata",
+      "text": "commit 1a2b3c4d\nAutor: Release Bot\n",
+      "gate_modes": ["regex"],
+      "entities": [
+      ]
+    },
+    {
+      "id": "code_comment_german_secret_positive",
+      "category": "code_comment",
+      "text": "// Demo: Passwort = \"TEST_ONLY_NOT_A_REAL_SECRET_0006\"",
+      "gate_modes": ["regex", "decode", "extended"],
+      "manual_review_priority": "credential",
+      "entities": [
+        {"kind": "generic_secret", "surface": "Passwort = \"TEST_ONLY_NOT_A_REAL_SECRET_0006\"", "start_char": 9, "end_char": 54, "modes": ["regex", "decode", "extended", "hybrid"]}
+      ]
+    },
+    {
+      "id": "code_comment_german_control",
+      "category": "code_comment",
+      "text": "// Demo: retry = 3",
+      "gate_modes": ["regex"],
+      "entities": [
+      ]
+    },
+    {
+      "id": "bug_report_english_email_positive",
+      "category": "bug_report",
+      "text": "Bug report: contact qa.person@example.com reports a crash in the export module.",
+      "gate_modes": ["regex"],
+      "entities": [
+        {"kind": "email", "surface": "qa.person@example.com", "start_char": 20, "end_char": 41, "modes": ["regex", "decode", "extended", "gliner2", "hybrid"]}
+      ]
+    },
+    {
+      "id": "bug_report_english_control",
+      "category": "bug_report",
+      "text": "Bug report: run 2026-12-18 reports a crash in the export module.",
+      "gate_modes": ["regex"],
+      "entities": [
+      ]
+    },
+    {
+      "id": "stack_trace_english_secret_positive",
+      "category": "stack_trace",
+      "text": "Stacktrace frame config.load token = \"TEST_ONLY_NOT_A_REAL_SECRET_0003\" (config.rs:42)",
+      "gate_modes": ["regex", "decode", "extended"],
+      "manual_review_priority": "credential",
+      "entities": [
+        {"kind": "generic_secret", "surface": "token = \"TEST_ONLY_NOT_A_REAL_SECRET_0003\"", "start_char": 29, "end_char": 71, "modes": ["regex", "decode", "extended", "hybrid"]}
+      ]
+    },
+    {
+      "id": "stack_trace_english_control",
+      "category": "stack_trace",
+      "text": "Stacktrace frame config.load retry = 3 (config.rs:42)",
+      "gate_modes": ["regex"],
+      "entities": [
+      ]
+    },
+    {
+      "id": "config_snippet_english_secret_positive",
+      "category": "config_snippet",
+      "text": "# service config\npassword = \"TEST_ONLY_NOT_A_REAL_SECRET_0008\"\n",
+      "gate_modes": ["regex", "decode", "extended"],
+      "manual_review_priority": "credential",
+      "entities": [
+        {"kind": "generic_secret", "surface": "password = \"TEST_ONLY_NOT_A_REAL_SECRET_0008\"", "start_char": 17, "end_char": 62, "modes": ["regex", "decode", "extended", "hybrid"]}
+      ]
+    },
+    {
+      "id": "config_snippet_english_control",
+      "category": "config_snippet",
+      "text": "# service config\nretry = 3\nmode = \"safe\"\n",
+      "gate_modes": ["regex"],
+      "entities": [
+      ]
+    },
+    {
+      "id": "ci_output_english_key_positive",
+      "category": "ci_output",
+      "text": "CI job deploy: key sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL ready",
+      "gate_modes": ["regex"],
+      "manual_review_priority": "credential",
+      "entities": [
+        {"kind": "openai_project_key", "surface": "sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL", "start_char": 19, "end_char": 83, "modes": ["regex", "decode", "extended", "hybrid"]},
+        {"kind": "api_key", "surface": "sk-proj-TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL_TEST_ONLY_NOT_REAL", "start_char": 19, "end_char": 83, "modes": ["gliner2"]}
+      ]
+    },
+    {
+      "id": "ci_output_english_control",
+      "category": "ci_output",
+      "text": "CI job deploy: artifact 2026-12-18 ready",
+      "gate_modes": ["regex"],
+      "entities": [
+      ]
+    },
+    {
+      "id": "git_metadata_english_email_positive",
+      "category": "git_metadata",
+      "text": "commit 1a2b3c4d\nAuthor: qa.person@example.com\n",
+      "gate_modes": ["regex"],
+      "entities": [
+        {"kind": "email", "surface": "qa.person@example.com", "start_char": 24, "end_char": 45, "modes": ["regex", "decode", "extended", "gliner2", "hybrid"]}
+      ]
+    },
+    {
+      "id": "git_metadata_english_control",
+      "category": "git_metadata",
+      "text": "commit 1a2b3c4d\nAuthor: Release Bot\n",
+      "gate_modes": ["regex"],
+      "entities": [
+      ]
+    },
+    {
+      "id": "code_comment_english_secret_positive",
+      "category": "code_comment",
+      "text": "// demo only: token = \"TEST_ONLY_NOT_A_REAL_SECRET_0005\"",
+      "gate_modes": ["regex", "decode", "extended"],
+      "manual_review_priority": "credential",
+      "entities": [
+        {"kind": "generic_secret", "surface": "token = \"TEST_ONLY_NOT_A_REAL_SECRET_0005\"", "start_char": 14, "end_char": 56, "modes": ["regex", "decode", "extended", "hybrid"]}
+      ]
+    },
+    {
+      "id": "code_comment_english_control",
+      "category": "code_comment",
+      "text": "// demo only: retry = 3",
+      "gate_modes": ["regex"],
+      "entities": [
+      ]
     }
   ]
 }

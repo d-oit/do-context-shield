@@ -1,11 +1,49 @@
 # Detector-quality evidence: the `extended` preset
 
 This record measures the `extended` preset on the synthetic detection-quality
-corpus (revision `dcs-detector-quality-v8`) and compares it with the `regex`,
-`decode`, and `entropy` selections over the same labels. The corpus and runner
-are described in [`quality/README.md`](../../quality/README.md). Scores describe
-this synthetic corpus only; they are not a production-reliability or
-privacy-guarantee claim.
+corpus and compares it with the `regex`, `decode`, and `entropy` selections
+over the same labels. The corpus and runner are described in
+[`quality/README.md`](../../quality/README.md). Scores describe this synthetic
+corpus only; they are not a production-reliability or privacy-guarantee claim.
+The latest run is over revision `dcs-detector-quality-v9`; earlier runs are
+kept below.
+
+## Run 8 — 2026-12-18 (revision `dcs-detector-quality-v9`, issue #295)
+
+- **Measured**: `cargo test -p do-context-shield --test detection_quality -- --nocapture`
+  and `cargo test -p do-context-shield --test adversarial_redteam`
+- **Corpus**: 61 cases (37-case v8 subset plus 24 new paired fixtures), SHA-256
+  `968b570274f9f0edf46b8352e4e3e302f8a03b0b1669a973c58032d8f53a455f`
+- **Runtime**: `rustc 1.88.0`, Linux x86_64, built-in detectors, no model and no
+  network.
+- **Gate result**: 0 gate failures in every mode. Gated cases per mode:
+  `regex` 27 positives and 28 negatives, `decode` 14 and 9, `entropy` 1 and 3,
+  `extended` 15 and 9. All prior v8 gates remain; both the adversarial red-team
+  report and its gates pass.
+
+Run 8 adds 24 synthetic coding fixtures: six formats (bug report, stack trace,
+config snippet, CI output, git metadata, code comment) in German and English,
+each with one positive and one matched control. Denominators for the new
+fixtures: German 12 cases (6 positive, 6 control), English 12 (6 positive,
+6 control); formats 4 cases each (2 positive, 2 control); positives 12 and
+controls 12. Positive labels are `email` 4, `generic_secret` 6,
+`openai_project_key` 2, and the model-only `api_key` 2; controls have no
+labels. No pattern or detector code changed.
+
+| Mode | TP | FP | FN | Precision | Recall | F1 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `regex` | 27 | 0 | 1 | 1.000 | 0.964 | 0.982 |
+| `decode` | 28 | 0 | 1 | 1.000 | 0.966 | 0.982 |
+| `entropy` | 1 | 0 | 0 | 1.000 | 1.000 | 1.000 |
+| `extended` | 29 | 0 | 1 | 1.000 | 0.967 | 0.983 |
+
+On the old v8 subset, Run 7's results still hold: all 37 original cases keep
+their labels and gates, with the same single documented false negative
+(`credential_glued_only_known_gap`). Run 8 adds exactly 12 true positives per
+local mode that labels the new positive fixtures (`regex`, `decode`,
+`extended`), 0 false positives, and 0 new false negatives. The one known gap
+is unchanged and is reported with `manual_review_priority: credential`; it is
+not gated as a regression-free case.
 
 ## Run 7 — 2026-12-14 (revision `dcs-detector-quality-v8`)
 
