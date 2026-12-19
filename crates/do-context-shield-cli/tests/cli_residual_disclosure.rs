@@ -328,21 +328,26 @@ fn measure_cli(fixtures: &[Case], dir: &Path) -> Summary {
     let mut restore: Option<(String, String)> = None;
     for (index, case) in fixtures.iter().enumerate() {
         let audit = dir.join(format!("audit-{index}.jsonl"));
+        #[cfg(not(unix))]
+        let _ = &audit;
         let vault = dir.join(format!("vault-{index}.json"));
         let mut command = cmd(dir);
         command
             .args(["sanitize", "--session", "s1"])
             .arg("--vault-file")
-            .arg(&vault)
-            .arg("--audit-file")
-            .arg(&audit);
+            .arg(&vault);
+        #[cfg(unix)]
+        command.arg("--audit-file").arg(&audit);
         if let Some(detector) = case.detector {
             command.args(["--detector", detector]);
         }
         let assert = command.write_stdin(case.text.as_bytes()).assert().success();
         let stdout = String::from_utf8_lossy(&assert.get_output().stdout).into_owned();
         let stderr = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
+        #[cfg(unix)]
         let audit_text = fs::read_to_string(&audit).unwrap_or_default();
+        #[cfg(not(unix))]
+        let audit_text = String::new();
         let affected = measure_document(case, &[&stdout, &stderr, &audit_text], &mut cli);
         assert!(
             !affected,
@@ -367,8 +372,16 @@ fn measure_mcp(fixtures: &[Case]) -> Summary {
     let mcp_dir = temp_dir();
     for (index, case) in fixtures.iter().enumerate() {
         let audit = mcp_dir.path().join(format!("mcp-audit-{index}.jsonl"));
+        #[cfg(not(unix))]
+        let _ = &audit;
+        #[cfg(unix)]
         let audit_arg = audit.display().to_string();
-        let mut extra: Vec<&str> = vec!["--audit-file", &audit_arg];
+        let mut extra: Vec<&str> = Vec::new();
+        #[cfg(unix)]
+        {
+            extra.push("--audit-file");
+            extra.push(&audit_arg);
+        }
         if let Some(detector) = case.detector {
             extra.push("--detector");
             extra.push(detector);
@@ -381,7 +394,10 @@ fn measure_mcp(fixtures: &[Case]) -> Summary {
         let decoded = content_text(&response);
         let serialized = response.to_string();
         let stderr = session.close_with_stderr();
+        #[cfg(unix)]
         let audit_text = fs::read_to_string(&audit).unwrap_or_default();
+        #[cfg(not(unix))]
+        let audit_text = String::new();
         let affected = measure_document(
             case,
             &[&decoded, &serialized, &stderr, &audit_text],
