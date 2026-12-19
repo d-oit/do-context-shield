@@ -159,6 +159,11 @@ pub(crate) struct SanitizeArgs {
     /// the output.
     #[arg(long, conflicts_with_all = ["output", "in_place", "check"])]
     pub(crate) canary_key_file: Option<PathBuf>,
+    /// Omit file names from a `--path` run's check report and from its skip and
+    /// input diagnostics: report entries keep only stable numeric ids, and skip
+    /// diagnostics use those ids for output shared outside the workspace.
+    #[arg(long, requires = "path")]
+    pub(crate) redact_paths: bool,
 }
 
 #[derive(Args)]
@@ -180,6 +185,11 @@ pub(crate) struct InspectArgs {
     /// Input file or directory and its walk bounds (instead of stdin).
     #[command(flatten)]
     pub(crate) path_input: PathInputArgs,
+    /// Omit file names from a `--path` report and from its skip and input
+    /// diagnostics: report entries keep only stable numeric ids, and skip
+    /// diagnostics use those ids for output shared outside the workspace.
+    #[arg(long, requires = "path")]
+    pub(crate) redact_paths: bool,
 }
 
 #[derive(Args)]

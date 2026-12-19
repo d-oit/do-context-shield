@@ -22,6 +22,8 @@ pub(crate) struct StdoutOptions<'a> {
     pub(crate) named_headers: bool,
     /// Prepared canary marker appended after the output.
     pub(crate) canary: Option<&'a str>,
+    /// Omit file names from user-facing diagnostics for this run.
+    pub(crate) redact_paths: bool,
 }
 
 /// Header prefix framing one document's sanitized content on stdout.
@@ -64,7 +66,8 @@ fn write_header(
 struct CheckFile {
     /// Stable 1-based identifier in the report's sorted order.
     id: usize,
-    path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
     findings: BTreeMap<String, usize>,
     total: usize,
 }
@@ -82,7 +85,8 @@ struct CheckReport {
 struct InspectFile {
     /// Stable 1-based identifier in the report's sorted order.
     id: usize,
-    path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    path: Option<String>,
     entities: Vec<EntitySummary>,
 }
 
@@ -92,6 +96,11 @@ struct InspectReport {
     files: Vec<InspectFile>,
     skipped: Vec<SkippedReport>,
     coverage: Coverage,
+}
+
+/// Path field under the selected report policy; omitted when redacted.
+fn report_path(display: &str, redact_paths: bool) -> Option<String> {
+    (!redact_paths).then(|| display.to_owned())
 }
 
 /// Sanitize every document in one session scope, writing per `destination`.
@@ -122,6 +131,7 @@ pub(crate) fn sanitize_files(
     let StdoutOptions {
         named_headers,
         canary,
+        redact_paths,
     } = stdout_options;
     let targets = destination::plan(files, destination, source_root)?;
     if let Destination::Dir(root) = destination {
@@ -135,7 +145,13 @@ pub(crate) fn sanitize_files(
     for (index, (file, target)) in files.iter().zip(&targets).enumerate() {
         let result = pipeline
             .sanitize(scope, &file.content, context)
-            .map_err(|error| format!("{}: {error}", file.display))?;
+            .map_err(|error| {
+                if redact_paths {
+                    format!("document {}: {error}", index + 1)
+                } else {
+                    format!("{}: {error}", file.display)
+                }
+            })?;
         match target {
             Target::Stdout => {
                 if multi {
@@ -184,17 +200,18 @@ fn write_canary<W: Write>(writer: &mut W, marker: Option<&str>) -> io::Result<()
 pub(crate) fn inspect_files(
     pipeline: &PrivacyPipeline,
     selection: &Selection,
+    redact_paths: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut report_files = Vec::with_capacity(selection.files.len());
     for (index, file) in selection.files.iter().enumerate() {
-        let entities = detect(pipeline, file)?;
+        let entities = detect(pipeline, file, index + 1, redact_paths)?;
         report_files.push(InspectFile {
             id: index + 1,
-            path: file.display.clone(),
+            path: report_path(&file.display, redact_paths),
             entities,
         });
     }
-    let (coverage, skipped) = coverage::summarize(selection, false);
+    let (coverage, skipped) = coverage::summarize(selection, redact_paths);
     serde_json::to_writer_pretty(
         io::stdout(),
         &InspectReport {
@@ -219,10 +236,11 @@ pub(crate) fn inspect_files(
 pub(crate) fn check_files(
     pipeline: &PrivacyPipeline,
     selection: &Selection,
+    redact_paths: bool,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut report_files = Vec::with_capacity(selection.files.len());
     for (index, file) in selection.files.iter().enumerate() {
-        let entities = detect(pipeline, file)?;
+        let entities = detect(pipeline, file, index + 1, redact_paths)?;
         let mut findings: BTreeMap<String, usize> = BTreeMap::new();
         for entity in &entities {
             *findings.entry(entity.kind.clone()).or_default() += 1;
@@ -230,12 +248,12 @@ pub(crate) fn check_files(
         let total = entities.len();
         report_files.push(CheckFile {
             id: index + 1,
-            path: file.display.clone(),
+            path: report_path(&file.display, redact_paths),
             findings,
             total,
         });
     }
-    let (coverage, skipped) = coverage::summarize(selection, false);
+    let (coverage, skipped) = coverage::summarize(selection, redact_paths);
     serde_json::to_writer_pretty(
         io::stdout(),
         &CheckReport {
@@ -256,10 +274,16 @@ pub(crate) fn check_files(
 fn detect(
     pipeline: &PrivacyPipeline,
     file: &LoadedFile,
+    id: usize,
+    redact_paths: bool,
 ) -> Result<Vec<EntitySummary>, Box<dyn std::error::Error>> {
-    pipeline
-        .inspect(&file.content)
-        .map_err(|error| format!("{}: {error}", file.display).into())
+    pipeline.inspect(&file.content).map_err(|error| {
+        if redact_paths {
+            format!("document {id}: {error}").into()
+        } else {
+            format!("{}: {error}", file.display).into()
+        }
+    })
 }
 
 #[cfg(test)]
