@@ -114,6 +114,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the pairwise scan, which stays the test oracle. Numbers and host in
   `docs/performance.md`.
 
+- Added an independent residual-disclosure measurement suite (issue #294) over
+  hand-annotated synthetic fixtures. It checks CLI stdout, stderr, audit, and
+  restored output plus MCP serialized response, decoded payload, stderr, and
+  audit for forbidden credentials and identifiers, annotated controls,
+  JSON parseability, right-session restoration, and error responses; a
+  deliberately leaking control proves the checker fails. Baseline is in
+  `docs/test-evidence/residual-disclosure.md`.
+
 ### Added
 
 - Expanded the detection-quality corpus (`dcs-detector-quality-v9`, 61 cases)
