@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Documented the `v0.5.0` bootstrap of the new
+  `do-context-shield-detector-extended` crate and its trusted-publisher
+  registration in `docs/releasing.md`.
+
 - Recorded the #297 GLiNER2/hybrid comparison as deferred with an unmeasured
   comparison table and provisional review budgets in
   `docs/test-evidence/gliner2-comparison.md` and
