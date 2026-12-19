@@ -135,6 +135,26 @@ the model provider, or the coding client's tool-authorization decisions.
 | Process plugins (`--*-program`/`--*-arg`) | non-Rust or custom stages | install only trusted executables from paths only you can write; process isolation is not sandboxing; a process transformer may edit text outside planned spans |
 | `gliner2`/`hybrid` detector | local semantic NER | provide a local model export and ONNX Runtime; run the readiness probe before routing private content; a missing model fails closed, it does not fall back to regex |
 
+### Developer-metadata channel matrix
+
+Value-free audit of developer metadata from Git author/remote lines, HOME and
+workspace paths, internal hosts, cloud account IDs, and CI variables (#296).
+The regression fixtures are in
+`crates/do-context-shield-cli/tests/cli_developer_metadata.rs`; synthetic
+markers are never copied into this matrix.
+
+| Channel or component | Expected visibility | Observed result | Residual risk / note |
+|---|---|---|---|
+| User content: CLI `sanitize` stdin and MCP `context.sanitize` | Detected emails, keys, and assignments are redacted; useful source paths, separators, and line numbers survive | Pass: email, unissued key, and CI token markers are absent from output, stderr, response, and audit; POSIX/Windows `src/lib.rs:42` text survives | Free-form internal hosts, private remote names, HOME paths, and cloud account IDs inside pasted content are not default detection rules; adding broad path/host rules would break source locations and needs utility/false-positive evidence |
+| User content: CLI `inspect --path`, `sanitize --path`, and `sanitize --path --check` | Default local reports and warnings may name files; `--redact-paths` omits file names while keeping ids and coverage counts | Pass: `--redact-paths` removes `path` keys from files and skipped entries, warns with report ids, keeps selected/scanned counts and warning-only exits; input failures keep exit codes without names | Without the flag, names remain in local stdout/stderr for usability; shared output must use `--redact-paths` or `verify --path --summary` |
+| CLI `sanitize --path` stdout stream | No tool-added file names by default; `--named-headers` is explicit opt-in | Pass: multi-document headers use document numbers; redacted run omits names from stdout, stderr, audit, and diagnostics | `--output` and `--in-place` intentionally use requested local target/source paths |
+| CLI `verify --path` reports and diagnostics | Default local paths usable; `--redact-paths` and `--summary` omit paths | Pass: redacted reports use numeric ids, warnings and errors omit names, exit 3 on incomplete coverage; summary is pathless | Shared logs need one of the redaction flags |
+| Audit log (`--audit-file`) | Operation, context, counts, and hash chain only; no values or paths | Pass: audit records contain no fixture values, paths, or account markers; MCP failures do not write markers | Integrity is tamper-evident, not tamper-proof; keep the file owner-private |
+| Encrypted vault and key file | Raw mappings stay local; exported output/audit never carry vault contents or key paths | Pass: encrypted vault bytes contain no email or path marker; output, audit, and stderr omit key path | Plain vaults hold originals by design and must be excluded from exported material; encryption is at-rest only |
+| Process-plugin diagnostics | Child receives raw input by design (trusted configured plugin); child stderr is discarded; parent errors omit input and executable path | Pass: missing executable exits 1 without echoing program path, email, or key | A configured plugin is trusted local software and can read files permitted to the user |
+| Config diagnostics | Explicit config errors explain the fix without echoing content; discovered config failures stay local | Pass: missing `--config` and bad discovery do not echo fixture markers | Explicit local config paths remain usable for local diagnosis |
+| MCP errors and defaults | Tool errors and protocol errors do not echo request payloads; restore is off by default | Pass: invalid request error contains no email/key marker; audit and stderr are value-free | Caller must keep restore harness-side; request payloads are untrusted input |
+
 ### Additional trust notes
 
 - **Plugins are trusted local software.** A plugin's executable path and code are

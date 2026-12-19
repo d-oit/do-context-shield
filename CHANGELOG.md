@@ -16,6 +16,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   error instead of panicking; a streaming consumer must still check the
   producer exit status.
 
+- `inspect --path` and `sanitize --path` now support `--redact-paths`. It omits
+  file names from report entries and from skip, input, and detector
+  diagnostics, uses stable report ids in warnings, and keeps default local
+  paths usable without the flag. `sanitize --path --check` and `inspect --path`
+  keep their warning-only exit behavior and coverage counts; `sanitize`
+  default stdout headers stay numbered. Added developer-metadata channel
+  regression fixtures and the matrix in `docs/architecture.md` (issue #296).
+
 - `verify --path --redact-paths` now also removes file names from skip
   warnings and scan failures on stderr. Redacted skip diagnostics name the
   report id and reason; root, traversal, decoding, budget, and detector

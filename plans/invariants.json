@@ -598,5 +598,11 @@
     "rationale": "These shapes also match tax identifiers, padding runs, order references, and release dates; without the extra condition the detector reports ordinary data as personal data",
     "sensor": "cargo test -p do-context-shield-detector-regex (phone_gate_rejects_identifier_shapes, rejects_repeated_digit_card_runs, rejects_unlabelled_passport_shaped_codes, rejects_unlabelled_dates_as_birth_dates) && cargo test -p do-context-shield --test detection_quality",
     "category": "security-contract"
+  },
+  {
+    "invariant": "`inspect --path` and `sanitize --path` support `--redact-paths` to omit file names from report entries and from skip, input, and detector diagnostics while keeping stable ids, coverage counts, exit codes, and warning-only check behavior; sensitive markers in user content and audit/output channels stay redacted, source paths, separators, and stack line numbers survive, encrypted vault bytes and audit records stay value-free, and redacted or default runs never echo raw marker values",
+    "rationale": "Developer metadata must be distinguished between tool-added file names and useful user-content source locations; shared path reports and diagnostics need one consistent redaction policy, and residual free-form metadata risks must be documented instead of hidden (issue #296)",
+    "sensor": "cargo test -p do-context-shield --test cli_developer_metadata",
+    "category": "security-contract"
   }
 ]
