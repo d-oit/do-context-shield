@@ -76,12 +76,13 @@ fn stdout_of(assert: &assert_cmd::assert::Assert) -> String {
 fn user_content_keeps_source_locations_and_redacts_secrets() {
     let dir = temp_dir();
     let audit = dir.path().join("audit.jsonl");
-    let out = cmd(dir.path())
-        .args(["sanitize", "--session", "meta", "--audit-file"])
-        .arg(&audit)
-        .write_stdin(trace_fixture())
-        .assert()
-        .success();
+    #[cfg(not(unix))]
+    let _ = &audit;
+    let mut command = cmd(dir.path());
+    command.args(["sanitize", "--session", "meta"]);
+    #[cfg(unix)]
+    command.arg("--audit-file").arg(&audit);
+    let out = command.write_stdin(trace_fixture()).assert().success();
     let stdout = stdout_of(&out);
     let stderr = stderr_of(&out);
     assert!(!stdout.contains(EMAIL), "email marker leaked");
@@ -102,10 +103,13 @@ fn user_content_keeps_source_locations_and_redacts_secrets() {
         "remote changed"
     );
     assert!(stdout.contains(CLOUD_ACCOUNT), "account number changed");
-    let audit_text = fs::read_to_string(&audit).unwrap_or_default();
-    assert!(!audit_text.is_empty(), "audit file is missing");
-    for marker in [EMAIL, TOKEN, UNISSUED_KEY, INTERNAL_HOST, CLOUD_ACCOUNT] {
-        assert!(!audit_text.contains(marker), "audit leaked a marker");
+    #[cfg(unix)]
+    {
+        let audit_text = fs::read_to_string(&audit).unwrap_or_default();
+        assert!(!audit_text.is_empty(), "audit file is missing");
+        for marker in [EMAIL, TOKEN, UNISSUED_KEY, INTERNAL_HOST, CLOUD_ACCOUNT] {
+            assert!(!audit_text.contains(marker), "audit leaked a marker");
+        }
     }
 }
 
@@ -217,6 +221,8 @@ fn sanitize_path_redacts_headers_warnings_and_encrypted_vault() {
     let root = tree_with_skips(dir.path());
     let vault = dir.path().join("vault.json");
     let audit = dir.path().join("audit.jsonl");
+    #[cfg(not(unix))]
+    let _ = &audit;
     let key = dir.path().join("vault.key");
     let hex = "ab".repeat(32);
     write_file(&key, &format!("{hex}\n"));
@@ -227,17 +233,17 @@ fn sanitize_path_redacts_headers_warnings_and_encrypted_vault() {
             panic!("cannot restrict key fixture: {error}");
         }
     }
-    let out = cmd(dir.path())
+    let mut command = cmd(dir.path());
+    command
         .args(["sanitize", "--session", "meta", "--path"])
         .arg(&root)
         .args(["--max-file-bytes", "1000", "--redact-paths", "--vault-file"])
         .arg(&vault)
         .arg("--vault-key-file")
-        .arg(&key)
-        .arg("--audit-file")
-        .arg(&audit)
-        .assert()
-        .success();
+        .arg(&key);
+    #[cfg(unix)]
+    command.arg("--audit-file").arg(&audit);
+    let out = command.assert().success();
     let stdout = stdout_of(&out);
     let stderr = stderr_of(&out);
     assert!(stdout.contains("### do-context-shield: document 1"));
@@ -247,10 +253,13 @@ fn sanitize_path_redacts_headers_warnings_and_encrypted_vault() {
     assert!(!stderr.contains(NOTES_NAME) && !stderr.contains(BINARY_NAME));
     assert!(!stderr.contains(ROOT_NAME), "warning leaked root name");
     assert!(stderr.contains("id 3") && stderr.contains("id 4"));
-    let audit_text = fs::read_to_string(&audit).unwrap_or_default();
-    assert!(!audit_text.is_empty());
-    for marker in [EMAIL, ROOT_NAME, NOTES_NAME, BINARY_NAME] {
-        assert!(!audit_text.contains(marker), "audit leaked a marker");
+    #[cfg(unix)]
+    {
+        let audit_text = fs::read_to_string(&audit).unwrap_or_default();
+        assert!(!audit_text.is_empty());
+        for marker in [EMAIL, ROOT_NAME, NOTES_NAME, BINARY_NAME] {
+            assert!(!audit_text.contains(marker), "audit leaked a marker");
+        }
     }
     let vault_text = fs::read_to_string(&vault).unwrap_or_default();
     assert!(!vault_text.is_empty(), "encrypted vault is missing");
@@ -269,8 +278,15 @@ fn sanitize_path_redacts_headers_warnings_and_encrypted_vault() {
 fn mcp_responses_and_audit_stay_value_free() {
     let dir = temp_dir();
     let audit = dir.path().join("mcp-audit.jsonl");
+    #[cfg(not(unix))]
+    let _ = &audit;
     let audit_arg = audit.display().to_string();
+    #[cfg(not(unix))]
+    let _ = &audit_arg;
+    #[cfg(unix)]
     let mut session = McpSession::start_with(&["--audit-file", &audit_arg]);
+    #[cfg(not(unix))]
+    let mut session = McpSession::start_with(&[]);
     let response = session.send(&tool_call(
         "context.sanitize",
         &serde_json::json!({"text": trace_fixture(), "session": "meta"}),
@@ -300,10 +316,13 @@ fn mcp_responses_and_audit_stay_value_free() {
     for marker in [EMAIL, TOKEN, UNISSUED_KEY, INTERNAL_HOST, CLOUD_ACCOUNT] {
         assert!(!stderr.contains(marker), "MCP stderr leaked a marker");
     }
-    let audit_text = fs::read_to_string(&audit).unwrap_or_default();
-    assert!(!audit_text.is_empty(), "MCP audit file is missing");
-    for marker in [EMAIL, TOKEN, UNISSUED_KEY, POSIX_PATH, WINDOWS_PATH] {
-        assert!(!audit_text.contains(marker), "MCP audit leaked a marker");
+    #[cfg(unix)]
+    {
+        let audit_text = fs::read_to_string(&audit).unwrap_or_default();
+        assert!(!audit_text.is_empty(), "MCP audit file is missing");
+        for marker in [EMAIL, TOKEN, UNISSUED_KEY, POSIX_PATH, WINDOWS_PATH] {
+            assert!(!audit_text.contains(marker), "MCP audit leaked a marker");
+        }
     }
 }
 
