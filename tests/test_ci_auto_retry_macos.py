@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 import stat
-import subprocess
+import subprocess  # nosec B404
 import sys
 import tempfile
 import unittest
@@ -132,8 +132,8 @@ class RetryFixture:
                 "GH_STUB_RERUN_STDERR": rerun_stderr,
             }
         )
-        return subprocess.run(
-            [sys.executable, str(SCRIPT), *arguments],
+        return subprocess.run(  # nosec B603
+            ["/usr/bin/env", "python3", str(SCRIPT), *arguments],
             capture_output=True,
             text=True,
             env=environment,
