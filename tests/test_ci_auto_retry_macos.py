@@ -335,7 +335,7 @@ class CiAutoRetryMacosTests(unittest.TestCase):
             "runs-on: ubuntu-24.04",
             "timeout-minutes: 10",
             "persist-credentials: false",
-            "ref: ${{ github.event.repository.default_branch }}",
+            "ref: ${{ github.event.repository && github.event.repository.default_branch || github.ref_name }}",
             "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
             "python3 scripts/ci_auto_retry_macos.py --run \"$RUN_ID\" --repo \"$REPO\"",
             "python3 scripts/ci_auto_retry_macos.py --recent 10 --repo \"$REPO\"",
