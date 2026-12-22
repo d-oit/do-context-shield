@@ -6,13 +6,13 @@ pre-push = ["fmt", "check", "clippy", "test", "loc", "shellcheck", "hooks", "dep
 
 [signal-sets]
 feedback = ["fmt", "check", "clippy"]
-verification = ["fmt", "check", "clippy", "test", "opencode-egress", "loc", "shellcheck", "hooks", "skills", "skill-evals", "shared-skills", "deps", "audit", "publish-order", "release-preflight", "backlog", "fuzz-check", "security-regression", "commitlint"]
-release = ["fmt", "check", "clippy", "test", "opencode-egress", "loc", "shellcheck", "hooks", "skills", "skill-evals", "shared-skills", "deps", "audit", "publish-order", "release-preflight", "backlog", "fuzz-check", "security-regression", "commitlint"]
+verification = ["fmt", "check", "clippy", "test", "opencode-egress", "loc", "shellcheck", "hooks", "skills", "skill-evals", "shared-skills", "deps", "audit", "publish-order", "release-preflight", "backlog", "fuzz-check", "ci-auto-retry-macos", "security-regression", "commitlint"]
+release = ["fmt", "check", "clippy", "test", "opencode-egress", "loc", "shellcheck", "hooks", "skills", "skill-evals", "shared-skills", "deps", "audit", "publish-order", "release-preflight", "backlog", "fuzz-check", "ci-auto-retry-macos", "security-regression", "commitlint"]
 # CI runs the same set minus commitlint and fuzz-check: pull_request checkouts
 # are merge refs, so `git log --no-merges -n 1` lints the contributor's commit
 # subject, while this repository enforces conventional PR titles. The detached
 # fuzz workspace remains a separate CI job.
-ci = ["fmt", "check", "clippy", "test", "opencode-egress", "loc", "shellcheck", "hooks", "skills", "skill-evals", "shared-skills", "deps", "audit", "publish-order", "release-preflight", "backlog", "security-regression"]
+ci = ["fmt", "check", "clippy", "test", "opencode-egress", "loc", "shellcheck", "hooks", "skills", "skill-evals", "shared-skills", "deps", "audit", "publish-order", "release-preflight", "backlog", "ci-auto-retry-macos", "security-regression"]
 # Workflow profiles (see the profile metadata in plans/security-regression-map.json).
 # These sets name sensors only; executable argv remains defined once below.
 # quick-fix is limited to explicit low-risk paths and retains formatting, lint,
@@ -21,9 +21,9 @@ ci = ["fmt", "check", "clippy", "test", "opencode-egress", "loc", "shellcheck", 
 quick-fix = ["fmt", "check", "clippy", "test", "loc", "backlog", "security-regression"]
 # feature uses the verification sensor membership with --changed to select only
 # dependent sensors. security-critical uses the same full membership unfiltered
-# with --strict. Existing verification and ci sets remain unchanged.
-feature = ["fmt", "check", "clippy", "test", "opencode-egress", "loc", "shellcheck", "hooks", "skills", "skill-evals", "shared-skills", "deps", "audit", "publish-order", "release-preflight", "backlog", "fuzz-check", "security-regression", "commitlint"]
-security-critical = ["fmt", "check", "clippy", "test", "opencode-egress", "loc", "shellcheck", "hooks", "skills", "skill-evals", "shared-skills", "deps", "audit", "publish-order", "release-preflight", "backlog", "fuzz-check", "security-regression", "commitlint"]
+# with --strict.
+feature = ["fmt", "check", "clippy", "test", "opencode-egress", "loc", "shellcheck", "hooks", "skills", "skill-evals", "shared-skills", "deps", "audit", "publish-order", "release-preflight", "backlog", "fuzz-check", "ci-auto-retry-macos", "security-regression", "commitlint"]
+security-critical = ["fmt", "check", "clippy", "test", "opencode-egress", "loc", "shellcheck", "hooks", "skills", "skill-evals", "shared-skills", "deps", "audit", "publish-order", "release-preflight", "backlog", "fuzz-check", "ci-auto-retry-macos", "security-regression", "commitlint"]
 # Manually escalate to security-critical whenever a path is unknown, ambiguous,
 # outside the explicit low-risk lists, or might affect a security boundary.
 
@@ -109,6 +109,11 @@ when-changed = ["plans/backlog.md", "docs/decisions/**", "docs/test-evidence/**"
 name = "fuzz-check"
 argv = ["bash", "scripts/check-fuzz.sh"]
 when-changed = ["fuzz/**"]
+
+[[sensors]]
+name = "ci-auto-retry-macos"
+argv = ["python3", "tests/test_ci_auto_retry_macos.py"]
+when-changed = [".github/workflows/ci-auto-retry-macos.yml", ".github/workflows/ci.yml", "scripts/ci_auto_retry_macos.py", "tests/test_ci_auto_retry_macos.py", "do-harness.toml"]
 
 [[sensors]]
 name = "security-regression"

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Added a bounded CI watchdog for hosted macOS capacity cancellations. It
+  requeues only the latest same-repository CI run whose sole code-job failure
+  is `Test (macos-latest)` cancelled before any step; genuine failures, fork
+  heads, superseded runs, and later attempts stay red for a human (#312).
+
 ### Changed
 
 - Documented the `v0.5.0` bootstrap of the new
