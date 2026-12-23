@@ -323,6 +323,23 @@ class CiAutoRetryMacosTests(unittest.TestCase):
         self.assertEqual(1, len(self.fixture.rerun_calls()))
         self.assertIn("Fuzz targets check", result.stdout)
 
+    def test_recent_sweep_continues_past_in_progress_and_unreadable_runs(self) -> None:
+        running_id, broken_id = RUN_ID + 1, RUN_ID + 2
+        responses = self.responses()
+        responses[run_endpoint(running_id)] = run_document(
+            id=running_id, status="in_progress", conclusion=None
+        )
+        responses[run_endpoint(broken_id)] = error_response("API unavailable")
+        responses[f"repos/{REPO}/actions/workflows/ci.yml/runs?per_page=10"] = {
+            "total_count": 3,
+            "workflow_runs": [{"id": running_id}, {"id": broken_id}, {"id": RUN_ID}],
+        }
+        result = self.fixture.invoke(responses, ["--recent", "10", "--repo", REPO])
+        self.assertEqual(1, result.returncode)
+        self.assertIn("in_progress", result.stdout)
+        self.assertIn("unreadable", result.stderr)
+        self.assertEqual(1, len(self.fixture.rerun_calls()))
+
     def test_workflow_wiring_preserves_the_security_boundary(self) -> None:
         text = WORKFLOW.read_text(encoding="utf-8")
         required = [

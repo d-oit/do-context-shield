@@ -81,7 +81,12 @@ def parse_run(document: dict[str, Any]) -> RunFacts:
         name=text(document, "name", context),
         path=text(document, "path", context),
         status=text(document, "status", context),
-        conclusion=text(document, "conclusion", context),
+        # GitHub reports a null conclusion until a run completes.
+        conclusion=(
+            ""
+            if document.get("status") != "completed" and document.get("conclusion") is None
+            else text(document, "conclusion", context)
+        ),
         event=text(document, "event", context),
         head_branch=text(document, "head_branch", context),
         head_sha=text(document, "head_sha", context),
@@ -292,15 +297,23 @@ def main(argv: list[str] | None = None) -> int:
     if not arguments.repo or not REPO_PATTERN.fullmatch(arguments.repo):
         parser.error("--repo must be OWNER/REPO")
     try:
-        if arguments.run is not None:
-            emit(inspect_run(arguments.repo, arguments.run, arguments.dry_run))
-        else:
-            for run_id in fetch_recent_ids(arguments.repo, arguments.recent):
-                emit(inspect_run(arguments.repo, run_id, arguments.dry_run))
+        run_ids = (
+            [arguments.run]
+            if arguments.run is not None
+            else fetch_recent_ids(arguments.repo, arguments.recent)
+        )
     except FactsError as error:
         print(f"ci-auto-retry: error: {error}", file=sys.stderr)
         return 1
-    return 0
+    # One unreadable run must not hide the runs listed after it.
+    status = 0
+    for run_id in run_ids:
+        try:
+            emit(inspect_run(arguments.repo, run_id, arguments.dry_run))
+        except FactsError as error:
+            print(f"ci-auto-retry: error: {error}", file=sys.stderr)
+            status = 1
+    return status
 
 
 if __name__ == "__main__":
