@@ -52,6 +52,7 @@ Agent = Model + Harness. Feedforward guides (this skill, `AGENTS.md`, `CONTRIBUT
 | opencode-egress | `bash scripts/check-opencode-egress.sh` | verification, CI | build the CLI, install pinned Bun dependencies, then typecheck and exercise the local adapter against the sanitizer and loopback fake provider |
 | loc | `bash scripts/check-loc.sh` | pre-commit, CI | decompose at 450 LOC; extract a module or a `<module>_tests.rs` |
 | shellcheck | `bash scripts/check-shellcheck.sh` | pre-push, CI | fix the finding (SC2059: keep `printf` format strings constant, values as arguments) |
+| ci-auto-retry-macos | `python3 tests/test_ci_auto_retry_macos.py` | verification, CI | fix the classification or hermetic fixture; never widen the retry to genuine failures, forks, superseded runs, or later attempts |
 | hooks | `bash scripts/check-hooks.sh` | pre-push, CI | mirror the new sensor in the hand-written hook, make `.githooks/*` executable, or unpick the double hook mode (`core.hooksPath` vs `.git/hooks`) |
 | skills | `bash scripts/check-skills.sh` | `verification` set, CI | fix frontmatter/evals; see skill-creator |
 | skill-evals | `bash scripts/check-skill-evals.sh` | verification, CI | Fix the failing graded assertion or fixture; do not bless a failure |
@@ -90,6 +91,7 @@ A sensor firing more than twice in one task is a feedforward-guide defect. Updat
 ## Gotchas
 
 - Never trust LLM self-assessment over a computational sensor's exit code.
+- `ci-auto-retry-macos` treats an empty macOS `steps` list as necessary but not sufficient: branch/head freshness, same-repository ownership, the attempt cap, every other job, and readable API facts must also pass; missing facts fail closed.
 - Merge discipline: `main` requires `CI Success` on an up-to-date branch, and the check is bound
   to the PR's merge commit — auto-merge never updates a `BEHIND` head, so run
   `scripts/update-pr-branches.sh` before each merge and re-run it after every merge (see

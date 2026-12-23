@@ -616,5 +616,11 @@
     "rationale": "The adopter path previously checked only local file bytes and commit syntax, so changing the skill ID, source repository, or commit still printed OK even though identity and provenance were unverified; an offline gate cannot fetch a revision, so it must compare against reviewed export records or explicit local snapshots and report unverified provenance instead of claiming verification (issue #290)",
     "sensor": "python3 tests/test_shared_skills.py + shared-skills sensor (scripts/check-shared-skills.sh)",
     "category": "security-contract"
+  },
+  {
+    "invariant": "CI auto-retry requeues only a completed/failed same-repository main-push or pull_request CI run at attempt 1 that is latest for its branch (main pushes) or head SHA (pull requests), whose sole non-success code job is `Test (macos-latest)` cancelled with zero steps and whose `CI Success` aggregate failed; fork heads, genuine failures, executed cancellations, additional non-success jobs, superseded runs, later attempts, and unreadable API facts never trigger a rerun",
+    "rationale": "Hosted macOS capacity can cancel a job before runner acquisition; retrying any other signal can mask code defects or cross a fork trust boundary, and one bounded whole-run retry re-evaluates the required aggregate without waiving it (issue #312)",
+    "sensor": "python3 tests/test_ci_auto_retry_macos.py + ci-auto-retry-macos sensor (do-harness verify --only ci-auto-retry-macos)",
+    "category": "security-contract"
   }
 ]
