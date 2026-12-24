@@ -60,7 +60,11 @@ fn modern_revision_round_trip() {
     );
     assert_eq!(
         tool_names(&listed),
-        ["context.sanitize", "context.inspect"],
+        [
+            "context.sanitize",
+            "context.sanitize_batch",
+            "context.inspect"
+        ],
         "the modern model-facing surface"
     );
 
@@ -128,7 +132,11 @@ fn legacy_revision_round_trip() {
     );
     assert_eq!(
         tool_names(&listed),
-        ["context.sanitize", "context.inspect"],
+        [
+            "context.sanitize",
+            "context.sanitize_batch",
+            "context.inspect"
+        ],
         "the legacy model-facing surface"
     );
 

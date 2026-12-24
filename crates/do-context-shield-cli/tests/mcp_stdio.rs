@@ -115,7 +115,14 @@ fn inspect_over_stdio() {
 fn default_surface_hides_restore_and_forget() {
     let mut session = McpSession::start();
     let listed = session.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
-    assert_eq!(tool_names(&listed), ["context.sanitize", "context.inspect"]);
+    assert_eq!(
+        tool_names(&listed),
+        [
+            "context.sanitize",
+            "context.sanitize_batch",
+            "context.inspect"
+        ]
+    );
 
     // A disabled tool is rejected before it could resolve raw values.
     let denied = session.send(&tool_call(

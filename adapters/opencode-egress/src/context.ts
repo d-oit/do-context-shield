@@ -67,6 +67,8 @@ const OutboundContextSchema = z.object({
 type OutboundContext = z.infer<typeof OutboundContextSchema>;
 type Budget = { bytes: number; readonly strings: Set<string> };
 export type TextSanitizer = (text: string, sessionID: string) => Promise<string>;
+export type BatchTextSanitizer = (texts: string[], sessionID: string) => Promise<string[]>;
+const MAX_BATCH_ITEMS = 512;
 
 function requireRecord(value: unknown): JsonRecord {
   if (!isRecord(value)) {
@@ -229,11 +231,39 @@ async function sanitizeTree(
   return output;
 }
 
-export async function sanitizeContext(event: SessionContext, sanitizer: TextSanitizer): Promise<void> {
+export async function sanitizeContext(event: SessionContext, sanitizer: TextSanitizer, batchSanitizer?: BatchTextSanitizer): Promise<void> {
   try {
     const context = preflight(event);
     const deadline = Date.now() + MAX_SANITIZE_MS;
     const cache = new Map<string, string>();
+    if (batchSanitizer) {
+      const collected = new Set<string>();
+      const collect = (text: string): Promise<string> => {
+        collected.add(text);
+        return Promise.resolve(text);
+      };
+      // Traverse in the normal structural order, so short/long overlapping
+      // findings create the same mappings as sequential sanitization.
+      await sanitizeTree({
+        system: context.system,
+        messages: context.messages,
+        tools: context.tools,
+        options: context.options,
+      }, context.sessionID, collect, new Map(), deadline, 0);
+      const unique = [...collected];
+      for (let offset = 0; offset < unique.length; offset += MAX_BATCH_ITEMS) {
+        const batch = unique.slice(offset, offset + MAX_BATCH_ITEMS);
+        const sanitized = await timed(batchSanitizer(batch, context.sessionID), deadline);
+        if (!Array.isArray(sanitized) || sanitized.length !== batch.length || sanitized.some((text) => typeof text !== "string")) {
+          failClosed();
+        }
+        for (const [index, text] of batch.entries()) {
+          const sanitizedText = sanitized.at(index);
+          if (typeof sanitizedText !== "string") failClosed();
+          cache.set(text, sanitizedText);
+        }
+      }
+    }
     const system = await sanitizeTree(context.system, context.sessionID, sanitizer, cache, deadline, 0, "parts");
     const messages = await sanitizeTree(context.messages, context.sessionID, sanitizer, cache, deadline, 0, "messages");
     const tools = await sanitizeTree(context.tools, context.sessionID, sanitizer, cache, deadline, 0);

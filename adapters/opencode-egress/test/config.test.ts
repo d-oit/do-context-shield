@@ -1,3 +1,4 @@
+import { strict as assert } from "node:assert";
 import { test } from "bun:test";
 
 import { parseAdapterConfig } from "../src/config.ts";
@@ -38,6 +39,12 @@ test("uses conservative egress context defaults and accepts explicit processing 
   ) {
     throw new Error("explicit processing context was not retained");
   }
+});
+
+test("selects only deterministic local detectors", () => {
+  assert.equal(parseAdapterConfig(undefined).detector, "regex");
+  assert.equal(parseAdapterConfig({ detector: "extended" }).detector, "extended");
+  assertRejected({ detector: "gliner2" });
 });
 
 test("rejects unknown settings and malformed enforcement context", () => {

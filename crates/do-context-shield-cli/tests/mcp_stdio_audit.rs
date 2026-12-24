@@ -93,7 +93,7 @@ fn all_tools_keep_scoped_persisted_history_across_process_restart() {
     let args = persisted_args(&vault, &key, &audit);
     let mut server = start(child_home(outer.path()), &args, &[]);
     let listed = server.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
-    assert_eq!(tool_names(&listed).len(), 5);
+    assert_eq!(tool_names(&listed).len(), 6);
 
     let first = content_text(&server.send(&tool_call(
         "context.sanitize",
@@ -189,7 +189,14 @@ fn read_only_protocol_and_disabled_tool_calls_do_not_audit() {
         server.send(r#"{"jsonrpc":"2.0","id":2,"method":"server/discover","params":{}}"#);
     assert!(discovered.get("result").is_some());
     let listed = server.send(r#"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#);
-    assert_eq!(tool_names(&listed), ["context.sanitize", "context.inspect"]);
+    assert_eq!(
+        tool_names(&listed),
+        [
+            "context.sanitize",
+            "context.sanitize_batch",
+            "context.inspect"
+        ]
+    );
 
     let inspected = content_text(&server.send(&tool_call(
         "context.inspect",

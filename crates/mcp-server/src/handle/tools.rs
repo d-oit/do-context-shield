@@ -26,6 +26,7 @@ impl ToolName {
     const fn full(self) -> &'static str {
         match self {
             Self::Sanitize => "context.sanitize",
+            Self::SanitizeBatch => "context.sanitize_batch",
             Self::Restore => "context.restore",
             Self::Inspect => "context.inspect",
             Self::Forget => "context.forget",
@@ -44,6 +45,9 @@ impl ToolName {
             Self::Sanitize => {
                 json!({"name":"context.sanitize","description":"Detect and sanitize sensitive coding context locally. Optional recipient/data_category/purpose/jurisdiction arguments select the enforcement context; unknown values are rejected. The built-in policy reads recipient and data_category, requires a declared jurisdiction for special-category data to a trusted recipient, and forwards purpose to policy plugins without letting it loosen a decision.","inputSchema":{"type":"object","properties":{"text":{"type":"string"},"session":{"type":"string"},"recipient":{"type":"string","enum":["local","trusted","external","unknown"],"default":"external"},"data_category":{"type":"string","enum":["non_personal","personal","special_category"],"default":"personal"},"purpose":{"type":"string"},"jurisdiction":{"type":"string","pattern":"^[A-Za-z]{2}$"}},"required":["text","session"]}})
             }
+            Self::SanitizeBatch => {
+                json!({"name":"context.sanitize_batch","description":"Sanitize an ordered list of texts in one pipeline and explicit session. The same processing context applies to every item; malformed items, an empty list, or a failure reject the response. Primarily for trusted context adapters that collect unique strings. Returns a JSON array of strings in the text content.","inputSchema":{"type":"object","properties":{"texts":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":512},"session":{"type":"string"},"recipient":{"type":"string","enum":["local","trusted","external","unknown"],"default":"external"},"data_category":{"type":"string","enum":["non_personal","personal","special_category"],"default":"personal"},"purpose":{"type":"string"},"jurisdiction":{"type":"string","pattern":"^[A-Za-z]{2}$"}},"required":["texts","session"]}})
+            }
             Self::Restore => {
                 json!({"name":"context.restore","description":"Restore locally stored placeholders in an explicit session. Requires `session`; there is no fallback scope for restore. Not exposed by default: results return to the calling model, so restore harness-side unless the boundary allows otherwise.","inputSchema":{"type":"object","properties":{"text":{"type":"string"},"session":{"type":"string"}},"required":["text","session"]}})
             }
@@ -58,7 +62,7 @@ impl ToolName {
             }
         };
         schema["annotations"] = match self {
-            Self::Sanitize | Self::Restore => {
+            Self::Sanitize | Self::SanitizeBatch | Self::Restore => {
                 json!({"readOnlyHint":false,"destructiveHint":false,"openWorldHint":false})
             }
             Self::Inspect | Self::Verify => json!({"readOnlyHint":true,"openWorldHint":false}),

@@ -77,9 +77,13 @@ See `docs/releasing.md` for release signing and tap publisher setup.
 - Optional semantic judge (`--judge heuristics` or a local process judge) that labels candidates; secrets stay redacted regardless of judge output.
 - In-memory vault with session scoping, plus an opt-in JSON vault for cross-process workflows that can be encrypted at rest with a key file (`create-key` generates a restrictive key; `--vault-key-file` selects it; `encrypt-vault` migrates an existing plaintext vault). `create-key --passphrase` derives the key from a passphrase with Argon2id instead of storing raw key material — the file holds public KDF parameters only, and the passphrase is supplied through `DO_CONTEXT_SHIELD_VAULT_PASSPHRASE` (or an echo-disabled prompt at creation).
 - CLI over stdin/stdout.
-- MCP-style JSON-RPC stdio adapter with `context.sanitize`, `context.restore`, `context.inspect`, `context.forget`, and `context.verify` tools.
+- MCP-style JSON-RPC stdio adapter with `context.sanitize`, `context.sanitize_batch`, `context.restore`, `context.inspect`, `context.forget`, and `context.verify` tools.
 - Output-side verification (`verify` CLI subcommand, `context.verify` MCP tool): scans agent or model output with the detector chain, reports kinds/spans/confidence without values, and fails closed on credential-category findings (`--fail-on secrets` default, `any`, `none`). `verify --path <file|dir>` applies the same threshold to a whole tree (bounded walk, per-file counts, secret flags, totals, stable numeric ids, and `--redact-paths` to omit file names from the report and its diagnostics for a shared log); `--summary` omits per-file records and skip entries so the report holds only the threshold, aggregate totals, coverage, and verdict, which keeps a CI report small on a large tree (rerun locally without it to find the failing document); a skipped binary or oversized candidate is incomplete coverage and exits 3, so a partial scan is never reported as clean. The CLI reports a status a CI job can trust: 0 below the threshold, 1 when it is met, 2 for an invalid invocation or configuration, and 3 when the scan or its report could not complete, so a finding is never confused with a failed scan. This is a narrow, caller-enforced check relevant to [OWASP LLM05:2026 Improper Output Handling](docs/owasp-llm-2026.md), not general validation of model output or safe execution.
 - Agent skill instructions usable by coding clients that can execute shell tools.
+
+### Batch sanitization
+
+`context.sanitize_batch` takes 1–512 `texts`, an explicit `session`, and the same enforcement context as `context.sanitize`. It returns one text block containing a JSON array of sanitized strings in input order. See [MCP batch sanitization](docs/client-integration.md#batch-sanitization).
 
 ## Architecture
 

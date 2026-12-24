@@ -4,6 +4,7 @@ import { failClosed } from "./errors.ts";
 
 const AdapterOptionsSchema = z.object({
   command: z.string().min(1).max(4096).refine((value) => !value.includes("\0")).optional(),
+  detector: z.enum(["regex", "extended"]).default("regex"),
   recipient: z.enum(["local", "trusted", "external", "unknown"]).optional(),
   dataCategory: z.enum(["non_personal", "personal", "special_category"]).optional(),
   purpose: z.string().max(4096).optional(),
@@ -22,6 +23,7 @@ export interface ProcessingContext {
 
 export interface AdapterConfig {
   readonly command: string;
+  readonly detector: "regex" | "extended";
   readonly context: ProcessingContext;
 }
 
@@ -39,5 +41,5 @@ export function parseAdapterConfig(value: unknown): AdapterConfig {
     ...(options.purpose === undefined ? {} : { purpose: options.purpose }),
     ...(options.jurisdiction === undefined ? {} : { jurisdiction: options.jurisdiction }),
   };
-  return { command: options.command ?? "do-context-shield", context };
+  return { command: options.command ?? "do-context-shield", detector: options.detector, context };
 }

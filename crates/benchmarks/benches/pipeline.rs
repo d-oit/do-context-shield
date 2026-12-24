@@ -1,4 +1,5 @@
 use std::hint::black_box;
+#[cfg(unix)]
 use std::time::Duration;
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
@@ -12,6 +13,7 @@ use do_context_shield_detector_regex::RegexDetector;
 use do_context_shield_plugin_api::{
     Detector, Entity, Policy, ProcessingContext, ScopeId, Transformer, Vault, resolve_overlaps,
 };
+#[cfg(unix)]
 use do_context_shield_plugin_process::{ProcessCommand, ProcessConfig, ProcessDetector};
 use do_context_shield_policy_default::DefaultPolicy;
 use do_context_shield_transformer_mask::MaskingTransformer;

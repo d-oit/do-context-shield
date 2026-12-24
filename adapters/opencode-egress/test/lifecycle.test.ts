@@ -7,6 +7,8 @@ import type { Context } from "@opencode/plugin/promise/plugin";
 import type { SessionContext } from "@opencode/plugin/promise/session";
 
 import plugin from "../src/index.ts";
+import { parseAdapterConfig } from "../src/config.ts";
+import { setupAdapterLifecycle } from "../src/lifecycle.ts";
 import { GENERIC_FAILURE } from "../src/errors.ts";
 
 setDefaultTimeout(30_000);
@@ -20,7 +22,7 @@ type SessionHook = (event: SessionContext) => Promise<void>;
 
 function sanitizerBinary(): string {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
-  const command = process.env.DO_CONTEXT_SHIELD_BIN ?? join(root, "target", "debug", "do-context-shield");
+  const command = process.env.DO_CONTEXT_SHIELD_BIN ?? join(root, "target", "debug", `do-context-shield${process.platform === "win32" ? ".exe" : ""}`);
   if (!existsSync(command)) {
     throw new Error("build do-context-shield before running the adapter lifecycle test");
   }
@@ -118,9 +120,45 @@ test("session deletion forgets one scope while unload forgets the remaining scop
     const stillActive = context(SESSION_B);
     await registeredHook(stillActive);
     assert.equal(tokenFrom(stillActive), tokenFrom(firstB));
-
   } finally {
     deleteRequested.resolve();
+    await cleanup?.();
+  }
+});
+
+test("idle reuse forgets vault state before new context work", async () => {
+  let sessionHook: SessionHook | undefined;
+  const forgotten: string[] = [];
+  const sessionID = "ses_idle_expiry";
+  const fakeContext = {
+    options: { command: "fixed-test-client" },
+    session: { hook: async (_name: string, handler: SessionHook) => { sessionHook = handler; } },
+    event: { subscribe: ({ signal }: { signal: AbortSignal }) => (async function* () {
+      await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+    })() },
+  } as unknown as Context;
+  let clock = Date.now();
+  let cleanup: (() => Promise<void>) | undefined;
+
+  try {
+        async function sanitize(text: string) {
+      return text.replaceAll(CANARY, "__DO_PRIVATE_EMAIL_1_ABCDEF0123456789__");
+    }
+    cleanup = await setupAdapterLifecycle(fakeContext, parseAdapterConfig(undefined), async () => ({
+      sanitize,
+      sanitizeBatch: async (texts: string[]) => Promise.all(texts.map(sanitize)),
+      forget: async (id: string) => { forgotten.push(id); },
+      close: async () => {},
+    }), () => clock);
+    if (!sessionHook) throw new Error("context hook was not registered");
+    const event = context(sessionID);
+    await sessionHook(event);
+    tokenFrom(event);
+    assert.deepEqual(forgotten, []);
+    clock += 24 * 60 * 60 * 1000;
+    await sessionHook(context(sessionID));
+    assert.deepEqual(forgotten, [sessionID]);
+  } finally {
     await cleanup?.();
   }
 });

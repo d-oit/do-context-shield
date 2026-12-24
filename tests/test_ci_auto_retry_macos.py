@@ -78,7 +78,10 @@ class RetryFixture:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
         self.calls = self.root / "calls.jsonl"
-        self.stub = self.root / "gh"
+        self.stub = self.root / "gh.py"
+        self.command = (
+            [sys.executable, str(self.stub)] if os.name == "nt" else [str(self.stub)]
+        )
         self.stub.write_text(
             f"#!{sys.executable}\n"
             "import json, os, sys\n"
@@ -125,7 +128,12 @@ class RetryFixture:
         environment = os.environ.copy()
         environment.update(
             {
-                "PATH": f"{self.root}{os.pathsep}{environment['PATH']}",
+                "GH_EXECUTABLE": (
+                    sys.executable if os.name == "nt" else str(self.stub)
+                ),
+                "GH_EXECUTABLE_ARGUMENTS": json.dumps(
+                    self.command[1:] if os.name == "nt" else []
+                ),
                 "GH_STUB_CALLS": str(self.calls),
                 "GH_STUB_RESPONSES": json.dumps(responses),
                 "GH_STUB_RERUN_RC": str(rerun_rc),
@@ -133,7 +141,7 @@ class RetryFixture:
             }
         )
         return subprocess.run(  # nosec B603
-            ["/usr/bin/env", "python3", str(SCRIPT), *arguments],
+            [sys.executable, str(SCRIPT), *arguments],
             capture_output=True,
             text=True,
             env=environment,

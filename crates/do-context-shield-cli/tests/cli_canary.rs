@@ -129,6 +129,7 @@ fn invalid_canary_keys_fail_before_output_or_state_for_stdin_and_path_input() {
     let missing = key_dir.join("missing.key");
     let malformed = key_file(&key_dir, "malformed.key", &"zz".repeat(32));
 
+    #[allow(unused_mut)] // Expanded by the Unix-only key-permission case.
     let mut cases: Vec<(&str, &Path, &str)> = vec![
         ("missing", &missing, "does not exist"),
         ("malformed", &malformed, "non-hex characters"),

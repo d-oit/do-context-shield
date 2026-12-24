@@ -55,6 +55,8 @@ pub fn handle_request_for_fuzzing(
 pub enum ToolName {
     /// `context.sanitize`.
     Sanitize,
+    /// `context.sanitize_batch`: ordered and always explicitly session-scoped.
+    SanitizeBatch,
     /// `context.restore`.
     Restore,
     /// `context.inspect`.
@@ -67,8 +69,11 @@ pub enum ToolName {
 
 impl ToolName {
     /// Every tool, in catalogue order.
-    pub const ALL: [Self; 5] = [
+    /// [`ToolName::SanitizeBatch`] follows this permission rather than a
+    /// separate flag, so enabling sanitizer access stays one capability.
+    pub const ALL: [Self; 6] = [
         Self::Sanitize,
+        Self::SanitizeBatch,
         Self::Restore,
         Self::Inspect,
         Self::Forget,
@@ -79,7 +84,7 @@ impl ToolName {
     #[must_use]
     pub const fn short(self) -> &'static str {
         match self {
-            Self::Sanitize => "sanitize",
+            Self::Sanitize | Self::SanitizeBatch => "sanitize",
             Self::Restore => "restore",
             Self::Inspect => "inspect",
             Self::Forget => "forget",
@@ -89,7 +94,7 @@ impl ToolName {
 
     const fn bit(self) -> u8 {
         match self {
-            Self::Sanitize => 0b0001,
+            Self::Sanitize | Self::SanitizeBatch => 0b00_0001,
             Self::Restore => 0b0010,
             Self::Inspect => 0b0100,
             Self::Forget => 0b1000,
@@ -116,6 +121,7 @@ impl ToolSet {
     pub const fn all() -> Self {
         Self {
             bits: ToolName::Sanitize.bit()
+                | ToolName::SanitizeBatch.bit()
                 | ToolName::Restore.bit()
                 | ToolName::Inspect.bit()
                 | ToolName::Forget.bit()
@@ -123,11 +129,13 @@ impl ToolSet {
         }
     }
 
-    /// The fail-closed default: `context.sanitize` and `context.inspect`.
+    /// The fail-closed default: both sanitize operations and `context.inspect`.
     #[must_use]
     pub const fn model_facing() -> Self {
         Self {
-            bits: ToolName::Sanitize.bit() | ToolName::Inspect.bit(),
+            bits: ToolName::Sanitize.bit()
+                | ToolName::SanitizeBatch.bit()
+                | ToolName::Inspect.bit(),
         }
     }
 
@@ -141,6 +149,7 @@ impl ToolSet {
         for name in list.split(',') {
             match name.trim() {
                 "sanitize" => bits |= ToolName::Sanitize.bit(),
+                "sanitize_batch" => bits |= ToolName::SanitizeBatch.bit(),
                 "restore" => bits |= ToolName::Restore.bit(),
                 "inspect" => bits |= ToolName::Inspect.bit(),
                 "forget" => bits |= ToolName::Forget.bit(),
@@ -148,14 +157,14 @@ impl ToolSet {
                 "all" => bits = Self::all().bits,
                 other => {
                     return Err(format!(
-                        "unknown tool `{other}` (accepted: sanitize, restore, inspect, verify, forget, all)"
+                        "unknown tool `{other}` (accepted: sanitize, sanitize_batch, restore, inspect, verify, forget, all)"
                     ));
                 }
             }
         }
         if bits == 0 {
             return Err(
-                "empty tool list (accepted: sanitize, restore, inspect, verify, forget, all)"
+                "empty tool list (accepted: sanitize, sanitize_batch, restore, inspect, verify, forget, all)"
                     .to_owned(),
             );
         }

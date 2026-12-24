@@ -75,18 +75,55 @@ pub fn cmd(dir: &Path) -> assert_cmd::Command {
 
 /// CLI flags invoking the process-protocol fixture in `mode`.
 pub fn process_plugin_args(capability: &str, mode: &str) -> Vec<String> {
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../plugin-process/tests/fixtures/plugin.sh")
-        .to_string_lossy()
-        .into_owned();
     vec![
         format!("--{capability}-program"),
-        "sh".to_owned(),
-        format!("--{capability}-arg"),
-        fixture,
+        process_fixture(),
         format!("--{capability}-arg"),
         mode.to_owned(),
     ]
+}
+
+/// Compile a standalone fixture so the test runtime does not need a shell.
+fn compile_fixture(name: &str) -> String {
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name)
+        .with_extension("rs");
+    let binary = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target")
+        .join(format!("dcs-{name}{}", std::env::consts::EXE_SUFFIX));
+    match Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+        .env_remove("RUSTC_WRAPPER")
+        .env_remove("RUSTC_WORKSPACE_WRAPPER")
+        .arg(source)
+        .arg("--edition=2024")
+        .arg("-o")
+        .arg(&binary)
+        .stderr(Stdio::piped())
+        .output()
+    {
+        Ok(output) if output.status.success() => {}
+        Ok(output) => {
+            let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+            panic!("cannot build process fixture: {stderr}");
+        }
+        Err(error) => panic!("cannot invoke rustc for process fixture: {error}"),
+    }
+    binary.to_string_lossy().into_owned()
+}
+
+/// A prebuilt cross-platform implementation of the process test cases.
+pub fn process_fixture() -> String {
+    static BINARY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BINARY.get_or_init(|| compile_fixture("plugin")).clone()
+}
+
+/// A prebuilt platform-independent slow child, with no shell or libtest runner.
+pub fn process_timeout_fixture() -> String {
+    static BINARY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BINARY
+        .get_or_init(|| compile_fixture("slow_plugin"))
+        .clone()
 }
 
 /// Fresh temporary directory, removed when the returned handle is dropped.

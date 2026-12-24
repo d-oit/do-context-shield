@@ -28,7 +28,7 @@ The agent remains authoritative:
 ```text
 agent loop
    |
-   +-- context.sanitize --> local process
+   +-- context.sanitize/sanitize_batch -> local process
    |
    +-- remote model/tool receives sanitized context
    |

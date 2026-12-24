@@ -56,6 +56,7 @@ test("sanitizes system, conversation, tool schema, and request options in one se
   assert.equal(event.messages[0]?.content[0]?.type, "text");
   assert.equal(event.messages[0]?.content[0]?.text, `Request ${REDACTED}`);
   assert.equal(event.tools.read_file?.description, `Read ${REDACTED}`);
+  assert.equal((event.tools.read_file.input as { properties: { path: { description: string } } }).properties.path.description, REDACTED);
   assert.equal((event.options as Record<string, unknown>).name, REDACTED);
 });
 

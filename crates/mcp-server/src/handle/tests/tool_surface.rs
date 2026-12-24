@@ -3,7 +3,7 @@
 use super::*;
 
 #[test]
-fn default_tool_set_exposes_only_sanitize_and_inspect() {
+fn default_tool_set_exposes_only_sanitize_batch_and_inspect() {
     let mut pipeline = pipeline();
     let response = request_with(
         &mut pipeline,
@@ -25,7 +25,14 @@ fn default_tool_set_exposes_only_sanitize_and_inspect() {
                     .collect()
             },
         );
-    assert_eq!(names, ["context.sanitize", "context.inspect"]);
+    assert_eq!(
+        names,
+        [
+            "context.sanitize",
+            "context.sanitize_batch",
+            "context.inspect"
+        ]
+    );
 }
 
 fn annotations<'a>(tools: &'a [Value], name: &str) -> &'a Value {
@@ -64,7 +71,11 @@ fn tools_list_advertises_spec_defined_behavior_hints() {
         Some(false)
     );
 
-    for name in ["context.sanitize", "context.restore"] {
+    for name in [
+        "context.sanitize",
+        "context.sanitize_batch",
+        "context.restore",
+    ] {
         let annotation = annotations(tools, name);
         assert_eq!(
             annotation.get("readOnlyHint").and_then(Value::as_bool),
