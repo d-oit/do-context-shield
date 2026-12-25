@@ -5,6 +5,10 @@ license = "PolyForm-Noncommercial-1.0.0"
 publish = false
 edition = "2024"
 
+[features]
+default = ["fuzz"]
+fuzz = ["dep:libfuzzer-sys"]
+
 [package.metadata]
 cargo-fuzz = true
 
@@ -18,7 +22,7 @@ cargo-fuzz = true
 [workspace]
 
 [dependencies]
-libfuzzer-sys = "0.4"
+libfuzzer-sys = { version = "0.4", optional = true }
 do-context-shield-core = { path = "../crates/privacy-core", version = "0.5.0" }
 do-context-shield-detector-regex = { path = "../crates/detector-regex", version = "0.5.0" }
 do-context-shield-detector-decode = { path = "../crates/detector-decode", version = "0.5.0" }
@@ -34,28 +38,33 @@ tempfile = "3.10"
 name = "fuzz_detector_regex"
 path = "fuzz_targets/fuzz_detector_regex.rs"
 test = false
+required-features = ["fuzz"]
 doc = false
 
 [[bin]]
 name = "fuzz_detector_decode"
 path = "fuzz_targets/fuzz_detector_decode.rs"
 test = false
+required-features = ["fuzz"]
 doc = false
 
 [[bin]]
 name = "fuzz_sanitize_pipeline"
 path = "fuzz_targets/fuzz_sanitize_pipeline.rs"
 test = false
+required-features = ["fuzz"]
 doc = false
 
 [[bin]]
 name = "fuzz_vault_json"
 path = "fuzz_targets/fuzz_vault_json.rs"
 test = false
+required-features = ["fuzz"]
 doc = false
 
 [[bin]]
 name = "fuzz_mcp_parse"
 path = "fuzz_targets/fuzz_mcp_parse.rs"
 test = false
+required-features = ["fuzz"]
 doc = false

@@ -128,7 +128,7 @@ import sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 result = data.get("result") or {}
 names = [tool.get("name") for tool in result.get("tools", [])]
-expected = ["context.sanitize", "context.inspect"]
+expected = ["context.sanitize", "context.sanitize_batch", "context.inspect"]
 if names != expected:
     raise SystemExit(f"unexpected tool surface: {names}")
 PY

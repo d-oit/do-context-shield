@@ -5,6 +5,7 @@ mod context;
 mod errors;
 mod pipeline;
 mod protocol_params;
+mod sanitize_batch;
 mod tool_surface;
 mod verify;
 
@@ -362,6 +363,7 @@ fn tools_list_is_deterministic_and_cacheable() {
         names,
         vec![
             "context.sanitize",
+            "context.sanitize_batch",
             "context.restore",
             "context.inspect",
             "context.forget",

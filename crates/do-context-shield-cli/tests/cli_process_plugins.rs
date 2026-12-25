@@ -180,24 +180,22 @@ fn missing_process_command_fails_at_startup() {
 #[test]
 fn process_timeout_flag_bounds_each_call() {
     let dir = temp_dir();
-    // A plain `sleep` keeps the hanging child a single process: the fixture's
-    // `hang` mode runs `sleep` under a shell, and on Windows the surviving
-    // descendant delays the test harness's pipe drain, not the CLI.
+    // A small prebuilt Rust child sleeps without a shell or external `sleep`.
+    let fixture = common::process_timeout_fixture();
+    let mut command = cmd(dir.path());
+    command.args([
+        "sanitize",
+        "--session",
+        "proc",
+        "--policy",
+        "process",
+        "--policy-program",
+        &fixture,
+        "--process-timeout-ms",
+        "200",
+    ]);
     let started = Instant::now();
-    cmd(dir.path())
-        .args([
-            "sanitize",
-            "--session",
-            "proc",
-            "--policy",
-            "process",
-            "--policy-program",
-            "sleep",
-            "--policy-arg",
-            "30",
-            "--process-timeout-ms",
-            "200",
-        ])
+    command
         .write_stdin("alice@example.com")
         .assert()
         .code(1)
@@ -215,11 +213,12 @@ fn process_timeout_flag_bounds_each_call() {
 #[test]
 fn config_file_timeout_bounds_each_call() {
     let dir = temp_dir();
+    let fixture = common::process_timeout_fixture();
     common::write_config(
         &dir.path().join("do-context-shield.toml"),
-        "[plugins]\npolicy = \"process\"\n\n\
-         [process_plugins.policy]\nprogram = \"sleep\"\nargs = [\"30\"]\n\n\
-         [process]\ntimeout_ms = 200\n",
+        &format!(
+            "[plugins]\npolicy = \"process\"\n\n[process_plugins.policy]\nprogram = {fixture:?}\n\n[process]\ntimeout_ms = 200\n"
+        ),
     );
     let started = Instant::now();
     cmd(dir.path())
@@ -246,14 +245,10 @@ fn config_file_timeout_bounds_each_call() {
 #[test]
 fn autodiscovered_config_process_selection_is_ignored() {
     let dir = temp_dir();
-    let fixture =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugin-process/tests/fixtures/plugin.sh");
-    let Some(fixture) = fixture.to_str() else {
-        panic!("process fixture path is not valid UTF-8");
-    };
+    let fixture = common::process_fixture();
     let config = format!(
         "[plugins]\ndetector = \"process\"\n\n\
-         [process_plugins.detector]\nprogram = \"sh\"\nargs = [{fixture:?}, \"detect-two\"]\n"
+         [process_plugins.detector]\nprogram = {fixture:?}\nargs = [\"detect-two\"]\n"
     );
     common::write_config(&dir.path().join("do-context-shield.toml"), &config);
 
@@ -286,26 +281,11 @@ fn autodiscovered_config_process_selection_is_ignored() {
 fn structured_process_args_preserve_boundaries_and_shell_metacharacters() {
     let dir = temp_dir();
     let literal = "$(touch process-argv-sentinel)";
-    let fixture =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugin-process/tests/fixtures/plugin.sh");
-    let Some(fixture) = fixture.to_str() else {
-        panic!("process fixture path is not valid UTF-8");
-    };
-
     let sanitized = cmd(dir.path())
         .env("EXPECTED_PROCESS_LITERAL_ARG", literal)
+        .args(["sanitize", "--session", "argv", "--detector", "process"])
+        .args(common::process_plugin_args("detector", "detect-argv"))
         .args([
-            "sanitize",
-            "--session",
-            "argv",
-            "--detector",
-            "process",
-            "--detector-program",
-            "sh",
-            "--detector-arg",
-            fixture,
-            "--detector-arg",
-            "detect-argv",
             "--detector-arg",
             "with spaces",
             "--detector-arg",
@@ -329,14 +309,10 @@ fn structured_process_args_preserve_boundaries_and_shell_metacharacters() {
 #[test]
 fn structured_process_config_is_overridden_atomically_by_cli_argv() {
     let dir = temp_dir();
-    let fixture =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugin-process/tests/fixtures/plugin.sh");
-    let Some(fixture) = fixture.to_str() else {
-        panic!("process fixture path is not valid UTF-8");
-    };
+    let fixture = common::process_fixture();
     let config = format!(
         "[plugins]\ndetector = \"process\"\n\n\
-         [process_plugins.detector]\nprogram = \"sh\"\nargs = [{fixture:?}, \"detect-clean\"]\n"
+         [process_plugins.detector]\nprogram = {fixture:?}\nargs = [\"detect-clean\"]\n"
     );
     common::write_config(&dir.path().join("do-context-shield.toml"), &config);
 
@@ -355,9 +331,7 @@ fn structured_process_config_is_overridden_atomically_by_cli_argv() {
             "--config",
             "do-context-shield.toml",
             "--detector-program",
-            "sh",
-            "--detector-arg",
-            fixture,
+            &fixture,
             "--detector-arg",
             "detect-two",
         ],

@@ -61,7 +61,7 @@ async function startFakeProvider(observations: ProviderObservation[]): Promise<{
 
 function sanitizerBinary(): string {
   const root = fileURLToPath(new URL("../../../", import.meta.url));
-  const command = process.env.DO_CONTEXT_SHIELD_BIN ?? join(root, "target", "debug", "do-context-shield");
+  const command = process.env.DO_CONTEXT_SHIELD_BIN ?? join(root, "target", "debug", `do-context-shield${process.platform === "win32" ? ".exe" : ""}`);
   if (!existsSync(command)) {
     throw new Error("build do-context-shield before running the adapter integration test");
   }
@@ -103,6 +103,26 @@ test("sanitizes the real CLI context before a fake provider receives it and forg
     await client.close();
     provider.server.close();
     await once(provider.server, "close");
+  }
+});
+
+test("sanitizes a bounded ordered batch in one session scope", async () => {
+  const client = await McpClient.start(sanitizerBinary());
+  try {
+    const texts = await client.sanitizeBatch(
+      [`${CANARY} first`, `${CANARY} second`, "unchanged"],
+      SESSION_ID,
+      {
+        recipient: "external",
+        dataCategory: "non_personal",
+      },
+    );
+    assert.equal(texts.length, 3);
+    assert.equal(texts.some((text) => text.includes(CANARY)), false, JSON.stringify(texts));
+    assert.notEqual(texts[0], texts[1], "independent calls preserve token order");
+    assert.equal(texts[2], "unchanged");
+  } finally {
+    await client.close();
   }
 });
 

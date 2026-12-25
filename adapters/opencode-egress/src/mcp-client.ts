@@ -27,7 +27,7 @@ const CLIENT_META = {
 const CLI_ARGS = [
   "mcp-stdio",
   "--tools",
-  "sanitize,forget",
+  "sanitize,sanitize_batch,forget",
   "--detector",
   "regex",
   "--policy",
@@ -37,7 +37,7 @@ const CLI_ARGS = [
   "--vault",
   "memory",
 ];
-const REQUIRED_TOOLS = ["context.forget", "context.sanitize"];
+const REQUIRED_TOOLS = ["context.forget", "context.sanitize", "context.sanitize_batch"].sort();
 const SessionIDSchema = z.string().min(1).max(256).refine(
   (value) => Buffer.byteLength(value, "utf8") <= 256 && !/[\u0000-\u001f\u007f]/.test(value),
 );
@@ -88,10 +88,11 @@ export class McpClient {
     child.stderr?.on("data", () => undefined);
   }
 
-  static async start(command: string): Promise<McpClient> {
+  static async start(command: string, detector: "regex" | "extended" = "regex"): Promise<McpClient> {
+    const cliArgs = CLI_ARGS.map((argument) => argument === "regex" ? detector : argument);
     let child: ChildProcess;
     try {
-      child = spawn(command, CLI_ARGS, {
+      child = spawn(command, cliArgs, {
         env: childEnvironment(),
         stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,
@@ -141,6 +142,36 @@ export class McpClient {
       throw new AdapterError();
     }
     return result.content[0]!.text;
+  }
+
+  async sanitizeBatch(texts: string[], sessionID: string, context: ProcessingContext): Promise<string[]> {
+    if (!SessionIDSchema.safeParse(sessionID).success || texts.length < 1 || texts.length > 512 || texts.some((text) => typeof text !== "string")) {
+      throw new AdapterError();
+    }
+    const result = parseResult(ToolCallResultSchema, await this.request("tools/call", {
+      name: "context.sanitize_batch",
+      arguments: {
+        texts,
+        session: sessionID,
+        recipient: context.recipient,
+        data_category: context.dataCategory,
+        ...(context.purpose === undefined ? {} : { purpose: context.purpose }),
+        ...(context.jurisdiction === undefined ? {} : { jurisdiction: context.jurisdiction }),
+      },
+    }));
+    const content = result.content.at(0);
+    if (result.isError === true || result.content.length !== 1 || content === undefined) {
+      throw new AdapterError();
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(content.text);
+    } catch {
+      throw new AdapterError();
+    }
+    const sanitized = parseResult(z.array(z.string()), parsed);
+    if (sanitized.length !== texts.length) throw new AdapterError();
+    return sanitized;
   }
 
   async forget(sessionID: string): Promise<void> {

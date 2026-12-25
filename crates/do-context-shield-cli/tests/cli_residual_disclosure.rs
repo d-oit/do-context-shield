@@ -15,6 +15,7 @@ mod common;
 use common::{McpSession, cmd, content_text, temp_dir, tool_call};
 use serde::Serialize;
 use serde_json::Value;
+#[cfg(unix)]
 use std::fs;
 use std::path::Path;
 

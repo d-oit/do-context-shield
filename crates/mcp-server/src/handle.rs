@@ -17,6 +17,7 @@ use crate::handle::tools::tools_list;
 use crate::{ToolName, ToolSet};
 
 mod args;
+mod batch;
 mod envelope;
 mod protocol;
 mod tools;
@@ -133,6 +134,7 @@ fn tool_call(
                 Err(error) => tool_error(id, &error.to_string()),
             }
         }
+        "context.sanitize_batch" => batch::sanitize_batch(pipeline, default_context, id, args)?,
         "context.restore" => {
             let text = match text_argument(args, "context.restore") {
                 Ok(text) => text,

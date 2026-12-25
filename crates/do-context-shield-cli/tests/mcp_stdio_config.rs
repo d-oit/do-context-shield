@@ -29,7 +29,10 @@ fn configured_tool_surface_narrows_the_server() {
     let config = config_arg(&config);
     let mut session = McpSession::start_configured(home, &["--config", &config], &[]);
     let listed = session.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
-    assert_eq!(tool_names(&listed), ["context.sanitize"]);
+    assert_eq!(
+        tool_names(&listed),
+        ["context.sanitize", "context.sanitize_batch"]
+    );
 
     // A tool the configured surface hides is rejected before it could run.
     let denied = session.send(&tool_call(
@@ -57,7 +60,14 @@ fn tools_env_and_flag_override_the_configured_surface() {
         &[("DO_CONTEXT_SHIELD_TOOLS", "sanitize,inspect")],
     );
     let listed = session.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
-    assert_eq!(tool_names(&listed), ["context.sanitize", "context.inspect"]);
+    assert_eq!(
+        tool_names(&listed),
+        [
+            "context.sanitize",
+            "context.sanitize_batch",
+            "context.inspect"
+        ]
+    );
     session.close();
 
     // The CLI flag beats the environment.
@@ -71,7 +81,7 @@ fn tools_env_and_flag_override_the_configured_surface() {
         &[("DO_CONTEXT_SHIELD_TOOLS", "sanitize")],
     );
     let listed = session.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
-    assert_eq!(tool_names(&listed).len(), 5);
+    assert_eq!(tool_names(&listed).len(), 6);
     session.close();
 }
 
@@ -86,7 +96,14 @@ fn cwd_config_file_does_not_configure_the_mcp_server() {
 
     // The fail-closed default surface is exposed, not the file's `all`.
     let listed = session.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
-    assert_eq!(tool_names(&listed), ["context.sanitize", "context.inspect"]);
+    assert_eq!(
+        tool_names(&listed),
+        [
+            "context.sanitize",
+            "context.sanitize_batch",
+            "context.inspect"
+        ]
+    );
 
     // The file's `[context] recipient = "local"` does not loosen sanitize.
     let sanitized = content_text(&session.send(&tool_call(
@@ -111,7 +128,14 @@ fn home_config_file_does_not_configure_the_mcp_server() {
     let mut session = McpSession::start_configured(home, &[], &[]);
 
     let listed = session.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
-    assert_eq!(tool_names(&listed), ["context.sanitize", "context.inspect"]);
+    assert_eq!(
+        tool_names(&listed),
+        [
+            "context.sanitize",
+            "context.sanitize_batch",
+            "context.inspect"
+        ]
+    );
 
     let sanitized = content_text(&session.send(&tool_call(
         "context.sanitize",
@@ -132,7 +156,7 @@ fn explicit_config_selects_the_tool_surface_and_context() {
     let mut session = McpSession::start_configured(home, &["--config", &config], &[]);
 
     let listed = session.send(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
-    assert_eq!(tool_names(&listed).len(), 5);
+    assert_eq!(tool_names(&listed).len(), 6);
 
     // `recipient = "local"` reaches the server default: a personal value to a
     // local recipient is kept, not pseudonymized.

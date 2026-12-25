@@ -13,6 +13,6 @@ export default Plugin.define({
     } catch {
       config = undefined;
     }
-    return setupAdapterLifecycle(ctx, config, (command) => McpClient.start(command));
+    return setupAdapterLifecycle(ctx, config, (command, detector) => McpClient.start(command, detector));
   },
 });

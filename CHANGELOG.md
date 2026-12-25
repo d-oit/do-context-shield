@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added the bounded, session-scoped `context.sanitize_batch` tool and OpenCode chunked batching, reusing the existing sequential privacy pipeline. Added allowlisted `regex`/`extended` adapter selection and bounded idle/deleted-session retention that rejects active-work eviction and unresolved revocation expiry.
+
 ### Fixed
+
+- Replaced Windows-incompatible timeout test shell invocations with compiled process fixtures while keeping process termination and literal-argument coverage.
 
 - Added a bounded CI watchdog for hosted macOS capacity cancellations. It
   requeues only the latest same-repository CI run whose sole code-job failure

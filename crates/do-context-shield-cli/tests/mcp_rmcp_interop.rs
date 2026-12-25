@@ -69,11 +69,18 @@ fn text_content(result: &CallToolResult) -> Result<&str, Box<dyn Error>> {
 async fn modern_sdk_discovers_default_tools_and_invokes_safely() -> Result<(), Box<dyn Error>> {
     let (client, _tmp) = start_client(&[]).await?;
 
-    // 1. Tool discovery: default exposed surface is sanitize and inspect only.
+    // 1. Tool discovery: default exposes the two sanitize entry points and inspect.
     let tools = client.list_all_tools().await?;
-    assert_eq!(tools.len(), 2, "default surface must expose 2 tools");
+    assert_eq!(tools.len(), 3, "default surface must expose 3 tools");
     let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
-    assert_eq!(names, ["context.sanitize", "context.inspect"]);
+    assert_eq!(
+        names,
+        [
+            "context.sanitize",
+            "context.sanitize_batch",
+            "context.inspect"
+        ]
+    );
 
     // Check tool annotations if present
     for tool in &tools {
@@ -138,14 +145,15 @@ async fn explicit_all_tools_enables_full_lifecycle() -> Result<(), Box<dyn Error
     let vault_str = vault_path.to_str().ok_or("invalid UTF-8 in vault path")?;
     let (client, _tmp) = start_client(&["--tools", "all", "--vault-file", vault_str]).await?;
 
-    // 1. Tool discovery: all 5 tools must be present
+    // 1. Tool discovery: all 6 tools must be present
     let tools = client.list_all_tools().await?;
-    assert_eq!(tools.len(), 5, "--tools all must expose 5 tools");
+    assert_eq!(tools.len(), 6, "--tools all must expose 6 tools");
     let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
     assert_eq!(
         names,
         [
             "context.sanitize",
+            "context.sanitize_batch",
             "context.restore",
             "context.inspect",
             "context.forget",
@@ -259,9 +267,16 @@ async fn legacy_sdk_initialization_round_trip() -> Result<(), Box<dyn Error>> {
         .await?;
 
     let tools = client.list_all_tools().await?;
-    assert_eq!(tools.len(), 2);
+    assert_eq!(tools.len(), 3);
     let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
-    assert_eq!(names, ["context.sanitize", "context.inspect"]);
+    assert_eq!(
+        names,
+        [
+            "context.sanitize",
+            "context.sanitize_batch",
+            "context.inspect"
+        ]
+    );
 
     client.cancel().await.ok();
     Ok(())

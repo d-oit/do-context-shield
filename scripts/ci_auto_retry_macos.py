@@ -6,6 +6,8 @@ from dataclasses import dataclass
 import json
 import os
 import re
+
+
 import subprocess  # nosec B404
 import sys
 from typing import Any
@@ -113,9 +115,13 @@ def parse_job(document: dict[str, Any], run_id: int) -> JobFacts:
     )
 
 
+def gh_command() -> list[str]:
+    return ["gh"]
+
+
 def gh_json(endpoint: str) -> dict[str, Any]:
     process = subprocess.run(  # nosec B603
-        ["/usr/bin/env", "gh", "api", endpoint],
+        [*gh_command(), "api", endpoint],
         capture_output=True,
         text=True,
         check=False,
@@ -247,7 +253,7 @@ def classify_jobs(jobs: list[JobFacts]) -> tuple[str, str]:
 
 def rerun_run(repo: str, run_id: int) -> tuple[str, str]:
     process = subprocess.run(  # nosec B603
-        ["/usr/bin/env", "gh", "run", "rerun", str(run_id), "--repo", repo],
+        [*gh_command(), "run", "rerun", str(run_id), "--repo", repo],
         capture_output=True,
         text=True,
         check=False,
