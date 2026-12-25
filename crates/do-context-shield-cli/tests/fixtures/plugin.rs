@@ -1,7 +1,8 @@
 use std::io::BufRead;
 
 fn main() {
-    let mut argv = std::env::args();
+    // Test-only protocol parser: literals are supplied by the enclosing native test.
+    let mut argv = std::env::args(); // nosemgrep: rust.lang.security.args.args
     argv.next();
     let Some(mode) = argv.next() else {
         std::process::exit(4);

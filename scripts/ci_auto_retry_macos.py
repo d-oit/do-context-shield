@@ -116,10 +116,7 @@ def parse_job(document: dict[str, Any], run_id: int) -> JobFacts:
 
 
 def gh_command() -> list[str]:
-    return [
-        os.environ.get("GH_EXECUTABLE", "gh"),
-        *json.loads(os.environ.get("GH_EXECUTABLE_ARGUMENTS", "[]")),
-    ]
+    return ["gh"]
 
 
 def gh_json(endpoint: str) -> dict[str, Any]:

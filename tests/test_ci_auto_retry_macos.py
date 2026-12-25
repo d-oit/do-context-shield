@@ -1,16 +1,23 @@
 from __future__ import annotations
 
+import importlib.util
 import json
-import os
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
-import stat
 import subprocess  # nosec B404
 import sys
-import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / "scripts" / "ci_auto_retry_macos.py"
+_SPEC = importlib.util.spec_from_file_location(
+    "ci_auto_retry_macos", ROOT / "scripts" / "ci_auto_retry_macos.py"
+)
+assert _SPEC is not None and _SPEC.loader is not None
+retry = importlib.util.module_from_spec(_SPEC)
+sys.modules[_SPEC.name] = retry
+_SPEC.loader.exec_module(retry)
 WORKFLOW = ROOT / ".github" / "workflows" / "ci-auto-retry-macos.yml"
 REPO = "d-oit/do-context-shield"
 RUN_ID = 50375400275
@@ -74,48 +81,13 @@ def error_response(message: str) -> dict[str, str]:
 
 
 class RetryFixture:
+    """In-memory GitHub CLI responses; no network or external process launcher."""
+
     def __init__(self) -> None:
-        self.temporary = tempfile.TemporaryDirectory()
-        self.root = Path(self.temporary.name)
-        self.calls = self.root / "calls.jsonl"
-        self.stub = self.root / "gh.py"
-        self.command = (
-            [sys.executable, str(self.stub)] if os.name == "nt" else [str(self.stub)]
-        )
-        self.stub.write_text(
-            f"#!{sys.executable}\n"
-            "import json, os, sys\n"
-            "args = sys.argv[1:]\n"
-            "with open(os.environ['GH_STUB_CALLS'], 'a', encoding='utf-8') as stream:\n"
-            "    stream.write(json.dumps(args) + '\\n')\n"
-            "if args and args[0] == 'api':\n"
-            "    endpoint = args[1]\n"
-            "    responses = json.loads(os.environ['GH_STUB_RESPONSES'])\n"
-            "    if endpoint not in responses:\n"
-            "        print('unstubbed endpoint: ' + endpoint, file=sys.stderr)\n"
-            "        raise SystemExit(90)\n"
-            "    response = responses[endpoint]\n"
-            "    if isinstance(response, dict) and '__stub_error__' in response:\n"
-            "        print(response['__stub_error__'], file=sys.stderr)\n"
-            "        raise SystemExit(1)\n"
-            "    if isinstance(response, dict) and '__stub_stdout__' in response:\n"
-            "        print(response['__stub_stdout__'])\n"
-            "        raise SystemExit(0)\n"
-            "    print(json.dumps(response))\n"
-            "    raise SystemExit(0)\n"
-            "if len(args) >= 2 and args[:2] == ['run', 'rerun']:\n"
-            "    message = os.environ.get('GH_STUB_RERUN_STDERR', '')\n"
-            "    if message:\n"
-            "        print(message, file=sys.stderr)\n"
-            "    raise SystemExit(int(os.environ.get('GH_STUB_RERUN_RC', '0')))\n"
-            "print('unexpected gh invocation: ' + repr(args), file=sys.stderr)\n"
-            "raise SystemExit(91)\n",
-            encoding="utf-8",
-        )
-        self.stub.chmod(self.stub.stat().st_mode | stat.S_IXUSR)
+        self.calls: list[list[str]] = []
 
     def close(self) -> None:
-        self.temporary.cleanup()
+        self.calls.clear()
 
     def invoke(
         self,
@@ -124,36 +96,62 @@ class RetryFixture:
         rerun_rc: int = 0,
         rerun_stderr: str = "",
     ) -> subprocess.CompletedProcess[str]:
-        self.calls.write_text("", encoding="utf-8")
-        environment = os.environ.copy()
-        environment.update(
-            {
-                "GH_EXECUTABLE": (
-                    sys.executable if os.name == "nt" else str(self.stub)
-                ),
-                "GH_EXECUTABLE_ARGUMENTS": json.dumps(
-                    self.command[1:] if os.name == "nt" else []
-                ),
-                "GH_STUB_CALLS": str(self.calls),
-                "GH_STUB_RESPONSES": json.dumps(responses),
-                "GH_STUB_RERUN_RC": str(rerun_rc),
-                "GH_STUB_RERUN_STDERR": rerun_stderr,
-            }
-        )
-        return subprocess.run(  # nosec B603
-            [sys.executable, str(SCRIPT), *arguments],
-            capture_output=True,
-            text=True,
-            env=environment,
-            check=False,
+        self.calls.clear()
+
+        def run_stub(
+            args: list[str], **kwargs: object
+        ) -> subprocess.CompletedProcess[str]:
+            assert isinstance(args, list)
+            assert all(isinstance(argument, str) for argument in args)
+            assert kwargs.get("check") is False
+            assert kwargs.get("capture_output") is True
+            assert kwargs.get("text") is True
+            assert kwargs.get("shell", False) is False
+            assert args[0] == "gh"
+            self.calls.append(args[1:])
+            if len(args) >= 3 and args[1] == "api":
+                endpoint = args[2]
+                if endpoint not in responses:
+                    return subprocess.CompletedProcess(
+                        args[1:], 90, stderr=f"unstubbed endpoint: {endpoint}"
+                    )
+                response = responses[endpoint]
+                if isinstance(response, dict) and "__stub_error__" in response:
+                    return subprocess.CompletedProcess(
+                        args[1:], 1, stderr=str(response["__stub_error__"])
+                    )
+                stdout = (
+                    str(response["__stub_stdout__"])
+                    if isinstance(response, dict) and "__stub_stdout__" in response
+                    else json.dumps(response)
+                )
+                return subprocess.CompletedProcess(args[1:], 0, stdout=stdout)
+            if args[1:3] == ["run", "rerun"]:
+                return subprocess.CompletedProcess(
+                    args[1:], rerun_rc, stderr=rerun_stderr
+                )
+            return subprocess.CompletedProcess(
+                args[1:], 91, stderr=f"unexpected gh invocation: {args[1:]!r}"
+            )
+
+        stdout = StringIO()
+        stderr = StringIO()
+        with (
+            patch.object(retry, "subprocess") as process,
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            process.run = run_stub
+            returncode = retry.main(arguments)
+        return subprocess.CompletedProcess(
+            arguments, returncode, stdout=stdout.getvalue(), stderr=stderr.getvalue()
         )
 
     def call_arguments(self) -> list[list[str]]:
-        text = self.calls.read_text(encoding="utf-8")
-        return [json.loads(line) for line in text.splitlines() if line]
+        return self.calls
 
     def rerun_calls(self) -> list[list[str]]:
-        return [call for call in self.call_arguments() if call[:2] == ["run", "rerun"]]
+        return [call for call in self.calls if call[:2] == ["run", "rerun"]]
 
 
 class CiAutoRetryMacosTests(unittest.TestCase):

@@ -238,6 +238,7 @@ export async function sanitizeContext(event: SessionContext, sanitizer: TextSani
     const cache = new Map<string, string>();
     if (batchSanitizer) {
       const collected = new Set<string>();
+      // biome-ignore lint/correctness/useQwikValidLexicalScope: This is an OpenCode event callback, not a Qwik closure.
       const collect = (text: string): Promise<string> => {
         collected.add(text);
         return Promise.resolve(text);
