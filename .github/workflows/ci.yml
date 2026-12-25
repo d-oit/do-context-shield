@@ -95,7 +95,7 @@ jobs:
 
       - name: Install do-harness (pinned)
         run: |
-          curl -fsSL https://raw.githubusercontent.com/d-o-hub/do-harness/32120c3644ac30236970809e2745981657efd5a7/scripts/install.sh \
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 https://raw.githubusercontent.com/d-o-hub/do-harness/32120c3644ac30236970809e2745981657efd5a7/scripts/install.sh \
             | sh -s -- --version v0.1.1
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Summarize CI sensor selection
