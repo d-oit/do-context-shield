@@ -5,7 +5,7 @@ import json
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
-import subprocess  # nosec B404
+from dataclasses import dataclass
 import sys
 import unittest
 from unittest.mock import patch
@@ -80,6 +80,16 @@ def error_response(message: str) -> dict[str, str]:
     return {"__stub_error__": message}
 
 
+@dataclass
+class Result:
+    """Test-only result; no operating-system process is constructed."""
+
+    args: list[str]
+    returncode: int
+    stdout: str = ""
+    stderr: str = ""
+
+
 class RetryFixture:
     """In-memory GitHub CLI responses; no network or external process launcher."""
 
@@ -95,12 +105,10 @@ class RetryFixture:
         arguments: list[str],
         rerun_rc: int = 0,
         rerun_stderr: str = "",
-    ) -> subprocess.CompletedProcess[str]:
+    ) -> Result:
         self.calls.clear()
 
-        def run_stub(
-            args: list[str], **kwargs: object
-        ) -> subprocess.CompletedProcess[str]:
+        def run_stub(args: list[str], **kwargs: object) -> Result:
             assert isinstance(args, list)
             assert all(isinstance(argument, str) for argument in args)
             assert kwargs.get("check") is False
@@ -112,25 +120,21 @@ class RetryFixture:
             if len(args) >= 3 and args[1] == "api":
                 endpoint = args[2]
                 if endpoint not in responses:
-                    return subprocess.CompletedProcess(
+                    return Result(
                         args[1:], 90, stderr=f"unstubbed endpoint: {endpoint}"
                     )
                 response = responses[endpoint]
                 if isinstance(response, dict) and "__stub_error__" in response:
-                    return subprocess.CompletedProcess(
-                        args[1:], 1, stderr=str(response["__stub_error__"])
-                    )
+                    return Result(args[1:], 1, stderr=str(response["__stub_error__"]))
                 stdout = (
                     str(response["__stub_stdout__"])
                     if isinstance(response, dict) and "__stub_stdout__" in response
                     else json.dumps(response)
                 )
-                return subprocess.CompletedProcess(args[1:], 0, stdout=stdout)
+                return Result(args[1:], 0, stdout=stdout)
             if args[1:3] == ["run", "rerun"]:
-                return subprocess.CompletedProcess(
-                    args[1:], rerun_rc, stderr=rerun_stderr
-                )
-            return subprocess.CompletedProcess(
+                return Result(args[1:], rerun_rc, stderr=rerun_stderr)
+            return Result(
                 args[1:], 91, stderr=f"unexpected gh invocation: {args[1:]!r}"
             )
 
@@ -143,7 +147,7 @@ class RetryFixture:
         ):
             process.run = run_stub
             returncode = retry.main(arguments)
-        return subprocess.CompletedProcess(
+        return Result(
             arguments, returncode, stdout=stdout.getvalue(), stderr=stderr.getvalue()
         )
 
@@ -182,13 +186,13 @@ class CiAutoRetryMacosTests(unittest.TestCase):
         dry_run: bool = False,
         rerun_rc: int = 0,
         rerun_stderr: str = "",
-    ) -> subprocess.CompletedProcess[str]:
+    ) -> Result:
         arguments = ["--run", str(run_id), "--repo", REPO]
         if dry_run:
             arguments.append("--dry-run")
         return self.fixture.invoke(responses, arguments, rerun_rc, rerun_stderr)
 
-    def assert_skip(self, result: subprocess.CompletedProcess[str], reason: str) -> None:
+    def assert_skip(self, result: Result, reason: str) -> None:
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("skip", result.stdout)
         self.assertIn(reason, result.stdout)
@@ -249,7 +253,9 @@ class CiAutoRetryMacosTests(unittest.TestCase):
         self.assertEqual(1, len(self.fixture.call_arguments()))
 
     def test_cancelled_run_is_not_a_capacity_failure(self) -> None:
-        result = self.invoke_run(self.responses(run=run_document(conclusion="cancelled")))
+        result = self.invoke_run(
+            self.responses(run=run_document(conclusion="cancelled"))
+        )
         self.assert_skip(result, "conclusion")
 
     def test_successful_run_is_not_retried(self) -> None:
@@ -300,7 +306,9 @@ class CiAutoRetryMacosTests(unittest.TestCase):
         self.assertEqual([], self.fixture.rerun_calls())
 
     def test_unexpected_rerun_refusal_fails_loudly(self) -> None:
-        result = self.invoke_run(self.responses(), rerun_rc=1, rerun_stderr="permission denied")
+        result = self.invoke_run(
+            self.responses(), rerun_rc=1, rerun_stderr="permission denied"
+        )
         self.assertEqual(1, result.returncode)
         self.assertIn("permission denied", result.stderr)
 
@@ -316,7 +324,9 @@ class CiAutoRetryMacosTests(unittest.TestCase):
         )
         genuine_jobs = capacity_jobs() + [job("Fuzz targets check", "failure")]
         responses = self.responses(run=eligible)
-        responses.update(self.responses(run=genuine, jobs=genuine_jobs, latest_id=genuine_id))
+        responses.update(
+            self.responses(run=genuine, jobs=genuine_jobs, latest_id=genuine_id)
+        )
         responses[f"repos/{REPO}/actions/workflows/ci.yml/runs?per_page=10"] = {
             "total_count": 2,
             "workflow_runs": [{"id": RUN_ID}, {"id": genuine_id}],
@@ -360,8 +370,8 @@ class CiAutoRetryMacosTests(unittest.TestCase):
             "persist-credentials: false",
             "ref: ${{ github.event.repository && github.event.repository.default_branch || github.ref_name }}",
             "actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
-            "python3 scripts/ci_auto_retry_macos.py --run \"$RUN_ID\" --repo \"$REPO\"",
-            "python3 scripts/ci_auto_retry_macos.py --recent 10 --repo \"$REPO\"",
+            'python3 scripts/ci_auto_retry_macos.py --run "$RUN_ID" --repo "$REPO"',
+            'python3 scripts/ci_auto_retry_macos.py --recent 10 --repo "$REPO"',
         ]
         for fragment in required:
             with self.subTest(fragment=fragment):
