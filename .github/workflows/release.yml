@@ -121,15 +121,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
+    env:
+      RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          ref: ${{ needs.preflight.outputs.sha }}
+          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
       - name: Assert checked-out commit matches resolved release SHA
         shell: bash
-        env:
-          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
@@ -186,16 +186,16 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+    env:
+      RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
     steps:
       - *fetch-release-guard
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          ref: ${{ needs.preflight.outputs.sha }}
+          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
       - name: Assert checked-out commit matches resolved release SHA
         shell: bash
-        env:
-          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
@@ -269,6 +269,8 @@ jobs:
     name: Publish to crates.io
     needs: [preflight, publish-github-release]
     runs-on: ubuntu-24.04
+    env:
+      RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
     # Tag pushes always publish. A manual dispatch can opt out when the first
     # publish of a new crate was done locally (trusted publishing can only be
     # configured after the crate exists). GitHub publication gates this job.
@@ -283,12 +285,10 @@ jobs:
       - *fetch-release-guard
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          ref: ${{ needs.preflight.outputs.sha }}
+          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
       - name: Assert checked-out commit matches resolved release SHA
         shell: bash
-        env:
-          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"
@@ -337,15 +337,15 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
+    env:
+      RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
-          ref: ${{ needs.preflight.outputs.sha }}
+          ref: ${{ env.RELEASE_SHA }}
           persist-credentials: false
       - name: Assert checked-out commit matches resolved release SHA
         shell: bash
-        env:
-          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
         run: |
           set -euo pipefail
           actual="$(git rev-parse HEAD)"

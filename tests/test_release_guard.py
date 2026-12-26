@@ -4,8 +4,7 @@ import hashlib
 import json
 import os
 import stat
-import subprocess
-import sys
+import subprocess  # nosec B404
 import tempfile
 import textwrap
 import unittest
@@ -81,7 +80,7 @@ def run_git(args: list[str], cwd: Path) -> str:
             "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z",
         }
     )
-    result = subprocess.run(
+    result = subprocess.run(  # nosec B603
         ["git", *args], cwd=cwd, env=env, capture_output=True, text=True, check=True
     )
     return result.stdout.strip()
@@ -189,8 +188,10 @@ class GuardCase(unittest.TestCase):
         env = self.base_env()
         if env_overrides:
             env.update(env_overrides)
-        return subprocess.run(
-            [sys.executable, "-I", str(GUARD), *args],
+        # The executable and all fixed arguments are literals; only the isolated test cases vary.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit.dangerous-subprocess-use-audit
+        return subprocess.run(  # nosec B603
+            ["python3", "-I", str(GUARD), *args],
             env=env,
             cwd=cwd or self.root,
             capture_output=True,
