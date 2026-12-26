@@ -47,6 +47,7 @@ Before publication, the release automation enforces preflight verification (`scr
 - **Package Surface Hygiene**: Every workspace crate must satisfy `cargo package --list` without error.
 
 - **Registry completeness (opt-in)**: `scripts/check-release-preflight.sh --check-registry [vX.Y.Z]` checks the exact package/version set in `scripts/publish-crates.sh` against the crates.io API. Missing versions and registry/network failures fail the check; without the flag, preflight remains local-only. `scripts/publish-crates.sh --dry-run` is a publication rehearsal, not proof that every expected version is present.
+- **Release tag binding**: `tests/test_release_guard.py` (run offline by preflight) verifies that the requested tag resolves to a single peeled commit, that a dispatch from another revision never reads that revision's sources, and that GitHub publication creates or uploads only missing assets without replacing existing signed files.
 
 ## Release Smoke Testing
 
@@ -141,15 +142,36 @@ finishing that release, so no new version is proposed on top of it.
 ### Recovery
 
 A tag run executes the workflow file from the tagged commit; a tagged dispatch
-executes the file from the dispatched ref. A `release.yml` fix can therefore be
-applied to an already-pushed tag without moving it: `gh workflow run
-release.yml --ref main -f tag_name=<tag>` runs the fixed file on `main` against
-the tagged commit, and the publish steps are idempotent (crates.io skips a
-version it already holds, and an existing Release has its assets replaced).
-`ship` also detects a tag without a GitHub Release and dispatches that
-recovery itself. Re-cut the tag (delete it, re-create it on the fixed commit,
-push it) only when the version itself must be replaced: a version that has
-already shipped cannot be replaced, only followed by a new one.
+executes the workflow file from the dispatched ref but resolves the requested
+tag once to its peeled commit and checks out that commit for every product step
+(preflight, build, signing, registry publication and smoke). A `release.yml` fix
+can therefore be applied to an already-pushed tag without moving it: `gh workflow
+run release.yml --ref main -f tag_name=<tag>` runs the fixed file on `main`
+against the tagged commit. Only the workflow's control script
+(`scripts/release_guard.py`) is fetched from the workflow revision; product
+sources and scripts always come from the tag commit. `ship` also detects a tag
+without a GitHub Release and dispatches that recovery itself.
+
+Retry a failed release by re-running the failed jobs of that same run (or
+dispatching again for the same tag after a fix). Existing signed assets are
+never replaced:
+
+- **Same-run retry:** the signed bundle (`signed-<sha>`) produced by
+  `sign-binaries` is reused by `publish-github-release`, so a failed
+  publication retries the actual signed bytes rather than re-signing them.
+- **Existing GitHub Release:** `publish-github-release` verifies every archive,
+  signature and `SHA256SUMS` digest against the downloaded bundle. Identical
+  assets make the step a no-op; a missing file uploads only the missing files.
+  A different digest for an existing filename is a terminal conflict that
+  names the file; nothing is deleted, clobbered or rewritten.
+- **crates.io:** `publish-crates-io` runs only after `publish-github-release`
+  succeeds. If GitHub publication fails, the registry job is blocked and the
+  summary reports its result, not an intentional opt-out. A failed registry
+  publication is retried without touching the GitHub Release.
+
+Re-cut the tag (delete it, re-create it on the fixed commit, push it) only when
+the version itself must be replaced: a version that has already shipped cannot
+be replaced, only followed by a new one.
 
 ### Releasing by hand
 

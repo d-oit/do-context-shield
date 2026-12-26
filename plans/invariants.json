@@ -594,6 +594,12 @@
     "category": "workflow-rule"
   },
   {
+    "invariant": "Release publication is bound to the requested tag's peeled commit: every source checkout uses the resolved commit SHA, signing and GitHub publication never replace existing assets (missing-only upload, terminal conflicts), and crates.io publication is gated on GitHub publication success",
+    "rationale": "A manual dispatch from a newer revision for an existing tag could build and publish the dispatch revision when both share a version, and the unconditional create-error fallback could overwrite signed assets with a different build. Resolving the tag once and reconciling the signed bundle without overwrite makes a retry reuse the signed bytes and makes a fresh build with different bytes a stop condition.",
+    "sensor": "python3 tests/test_release_guard.py and release-preflight sensor (scripts/check-release-preflight.sh)",
+    "category": "workflow-rule"
+  },
+  {
     "invariant": "A regex candidate for an ambiguous shape is reported only with the property that separates it from an ordinary identifier: a phone-number shape, a Luhn-valid card run with two distinct digits, a nearby passport label, or a nearby birth label",
     "rationale": "These shapes also match tax identifiers, padding runs, order references, and release dates; without the extra condition the detector reports ordinary data as personal data",
     "sensor": "cargo test -p do-context-shield-detector-regex (phone_gate_rejects_identifier_shapes, rejects_repeated_digit_card_runs, rejects_unlabelled_passport_shaped_codes, rejects_unlabelled_dates_as_birth_dates) && cargo test -p do-context-shield --test detection_quality",

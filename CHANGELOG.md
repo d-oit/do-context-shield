@@ -22,6 +22,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Release publication is bound to the requested tag's peeled commit: every
+  source checkout, build, signing step, GitHub publication, crates.io
+  publication, and registry smoke run uses the resolved commit SHA, and a
+  dispatch from another revision can no longer build or publish that revision
+  even when both share a version. Signing and GitHub publication are split so a
+  failed publication retries the actual signed bundle; existing release assets
+  are verified and never replaced (only missing files are uploaded, and a
+  changed digest is a terminal conflict). crates.io publication is gated on
+  GitHub publication success. The workflow keeps `contents: read` by default
+  and grants `contents: write` only to GitHub publication (#318).
+
 - Documented the `v0.5.0` bootstrap of the new
   `do-context-shield-detector-extended` crate and its trusted-publisher
   registration in `docs/releasing.md`.

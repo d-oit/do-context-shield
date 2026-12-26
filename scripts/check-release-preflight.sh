@@ -51,6 +51,7 @@ if ! command -v python3 >/dev/null 2>&1; then
     exit 0
 fi
 python3 tests/test_crates_io_versions.py
+python3 tests/test_release_guard.py
 
 
 echo "--- 1. Checking publish order completeness and topology ---"

@@ -18,7 +18,7 @@ on:
         default: true
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   CARGO_TERM_COLOR: always
@@ -28,8 +28,55 @@ jobs:
   preflight:
     name: Preflight Check
     runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      tag_oid: ${{ steps.resolve.outputs.tag_oid }}
+      sha: ${{ steps.resolve.outputs.sha }}
     steps:
+      # Shared step: fetch only the workflow control script from this workflow's
+      # own revision. Product sources and scripts always come from the tag commit.
+      - &fetch-release-guard
+        name: Fetch release guard from workflow revision
+        shell: bash
+        env:
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::github.workflow_sha must be a full 40-character lowercase hex commit SHA."
+            exit 1
+          fi
+          guard_file="$RUNNER_TEMP/release_guard.py"
+          rm -f "$guard_file"
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/scripts/release_guard.py?ref=$WORKFLOW_SHA" > "$guard_file"
+          if [[ ! -s "$guard_file" ]]; then
+            echo "::error::Failed to fetch scripts/release_guard.py from workflow revision $WORKFLOW_SHA."
+            exit 1
+          fi
+      - name: Resolve release tag
+        id: resolve
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag_name }}
+          EVENT_DELETED: ${{ github.event.deleted }}
+        run: python3 -I "$RUNNER_TEMP/release_guard.py" resolve
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ steps.resolve.outputs.sha }}
+          persist-credentials: false
+      - name: Assert checked-out commit matches resolved release SHA
+        shell: bash
+        env:
+          RELEASE_SHA: ${{ steps.resolve.outputs.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [[ "$actual" != "$RELEASE_SHA" ]]; then
+            echo "::error::Checked out commit $actual does not match resolved release SHA $RELEASE_SHA."
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
       - name: Require Binstall signing key
         env:
@@ -41,7 +88,12 @@ jobs:
             exit 1
           fi
       - name: Run release preflight
-        run: bash scripts/check-release-preflight.sh "${{ inputs.tag_name || github.ref_name }}"
+        shell: bash
+        env:
+          TAG_NAME: ${{ steps.resolve.outputs.tag }}
+          TAG_OID: ${{ steps.resolve.outputs.tag_oid }}
+          RELEASE_SHA: ${{ steps.resolve.outputs.sha }}
+        run: bash scripts/check-release-preflight.sh "$TAG_NAME"
 
   build-binaries:
     name: Build Binary (${{ matrix.target }})
@@ -67,8 +119,24 @@ jobs:
             archive_ext: zip
             exe_ext: .exe
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+      - name: Assert checked-out commit matches resolved release SHA
+        shell: bash
+        env:
+          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [[ "$actual" != "$RELEASE_SHA" ]]; then
+            echo "::error::Checked out commit $actual does not match resolved release SHA $RELEASE_SHA."
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
         with:
           # Match rust-toolchain.toml: `cargo` runs the pinned 1.88.0, so the
@@ -89,8 +157,10 @@ jobs:
 
       - name: Package artifact
         shell: bash
+        env:
+          TAG_NAME: ${{ needs.preflight.outputs.tag }}
         run: |
-          TAG_NAME="${{ inputs.tag_name || github.ref_name }}"
+          set -euo pipefail
           PKG_NAME="do-context-shield-${TAG_NAME}-${{ matrix.target }}"
           DIST_DIR="target/dist"
           mkdir -p "$DIST_DIR"
@@ -106,51 +176,102 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: binary-${{ matrix.target }}
+          name: binary-${{ needs.preflight.outputs.sha }}-${{ matrix.target }}
           path: target/dist/*
           retention-days: 7
 
-  publish-github-release:
-    name: Publish GitHub Release
-    needs: [build-binaries]
+  sign-binaries:
+    name: Sign Release Artifacts
+    needs: [preflight, build-binaries]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
+      - *fetch-release-guard
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+      - name: Assert checked-out commit matches resolved release SHA
+        shell: bash
+        env:
+          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [[ "$actual" != "$RELEASE_SHA" ]]; then
+            echo "::error::Checked out commit $actual does not match resolved release SHA $RELEASE_SHA."
+            exit 1
+          fi
       - name: Download all binary artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: release-artifacts
-          pattern: binary-*
+          pattern: binary-${{ needs.preflight.outputs.sha }}-*
           merge-multiple: true
 
       - name: Generate Checksums
+        shell: bash
         run: |
+          set -euo pipefail
           cd release-artifacts
-          sha256sum -- * > SHA256SUMS
+          shopt -s nullglob
+          archives=(*.tar.gz *.zip)
+          if ((${#archives[@]} == 0)); then
+            echo "::error::No release archives were downloaded."
+            exit 1
+          fi
+          LC_ALL=C printf '%s\0' "${archives[@]}" | sort -z | xargs -0 sha256sum -- > SHA256SUMS
           cat SHA256SUMS
       - name: Install minisign
         run: sudo apt-get update && sudo apt-get install --yes minisign
+      - name: Verify release tag binding
+        shell: bash
+        env:
+          TAG_NAME: ${{ needs.preflight.outputs.tag }}
+          TAG_OID: ${{ needs.preflight.outputs.tag_oid }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I "$RUNNER_TEMP/release_guard.py" check
       - name: Sign release archives for cargo-binstall
         env:
           BINSTALL_SIGNING_SECRET_KEY: ${{ secrets.BINSTALL_SIGNING_SECRET_KEY }}
         run: bash scripts/sign-release-artifacts.sh release-artifacts
+      - name: Upload signed release bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: signed-${{ needs.preflight.outputs.sha }}
+          path: release-artifacts/*
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Create or Update GitHub Release
+  publish-github-release:
+    name: Publish GitHub Release
+    needs: [preflight, sign-binaries]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - *fetch-release-guard
+      - name: Download signed release bundle
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: signed-${{ needs.preflight.outputs.sha }}
+          path: release-artifacts
+      - name: Publish GitHub Release
+        shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG_NAME="${{ inputs.tag_name || github.ref_name }}"
-          echo "Publishing release assets for $TAG_NAME..."
-          gh release create "$TAG_NAME" release-artifacts/* --title "$TAG_NAME" --notes "Release $TAG_NAME" --draft=false || \
-          gh release upload "$TAG_NAME" release-artifacts/* --clobber
+          TAG_NAME: ${{ needs.preflight.outputs.tag }}
+          TAG_OID: ${{ needs.preflight.outputs.tag_oid }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I "$RUNNER_TEMP/release_guard.py" publish-github release-artifacts
 
   publish-crates-io:
     name: Publish to crates.io
-    needs: [preflight]
+    needs: [preflight, publish-github-release]
     runs-on: ubuntu-24.04
     # Tag pushes always publish. A manual dispatch can opt out when the first
     # publish of a new crate was done locally (trusted publishing can only be
-    # configured after the crate exists).
+    # configured after the crate exists). GitHub publication gates this job.
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_crates }}
     # crates.io trusted publishing: exchange this job's GitHub OIDC token for a
     # short-lived registry token. No long-lived CARGO_REGISTRY_TOKEN secret is
@@ -159,8 +280,30 @@ jobs:
       contents: read
       id-token: write
     steps:
+      - *fetch-release-guard
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+      - name: Assert checked-out commit matches resolved release SHA
+        shell: bash
+        env:
+          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [[ "$actual" != "$RELEASE_SHA" ]]; then
+            echo "::error::Checked out commit $actual does not match resolved release SHA $RELEASE_SHA."
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
+      - name: Verify release tag binding before registry probe
+        shell: bash
+        env:
+          TAG_NAME: ${{ needs.preflight.outputs.tag }}
+          TAG_OID: ${{ needs.preflight.outputs.tag_oid }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I "$RUNNER_TEMP/release_guard.py" check
       - name: Check whether publishing is needed
         id: publish-needed
         run: |
@@ -173,6 +316,14 @@ jobs:
         if: steps.publish-needed.outputs.needed == 'true'
         id: crates-io-auth
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Re-verify release tag binding before registry publish
+        if: steps.publish-needed.outputs.needed == 'true'
+        shell: bash
+        env:
+          TAG_NAME: ${{ needs.preflight.outputs.tag }}
+          TAG_OID: ${{ needs.preflight.outputs.tag_oid }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I "$RUNNER_TEMP/release_guard.py" check
       - name: Publish workspace crates
         if: steps.publish-needed.outputs.needed == 'true'
         env:
@@ -188,15 +339,29 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          ref: ${{ needs.preflight.outputs.sha }}
+          persist-credentials: false
+      - name: Assert checked-out commit matches resolved release SHA
+        shell: bash
+        env:
+          RELEASE_SHA: ${{ needs.preflight.outputs.sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [[ "$actual" != "$RELEASE_SHA" ]]; then
+            echo "::error::Checked out commit $actual does not match resolved release SHA $RELEASE_SHA."
+            exit 1
+          fi
       - uses: dtolnay/rust-toolchain@686976e191b89faba57d3206551f0f330d8cb249 # stable
       - name: Install and smoke-test the published CLI
         env:
-          TAG_NAME: ${{ inputs.tag_name || github.ref_name }}
+          TAG_NAME: ${{ needs.preflight.outputs.tag }}
         run: bash scripts/smoke-test-crates-install.sh "$TAG_NAME"
 
   crates-publication-summary:
     name: crates.io Publication Summary
-    needs: [preflight, publish-crates-io]
+    needs: [preflight, publish-github-release, publish-crates-io]
     if: ${{ always() && needs.preflight.result == 'success' }}
     permissions: {}
     runs-on: ubuntu-24.04
@@ -205,11 +370,12 @@ jobs:
         env:
           PUBLISH_REQUESTED: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_crates }}
           PUBLISH_RESULT: ${{ needs.publish-crates-io.result }}
+          GITHUB_RELEASE_RESULT: ${{ needs.publish-github-release.result }}
         run: |
           if [[ "$PUBLISH_REQUESTED" == "false" ]]; then
             printf '%s\n' 'Crates.io publication intentionally skipped; registry-install smoke skipped. GitHub binary release remains enabled.' | tee -a "$GITHUB_STEP_SUMMARY"
           elif [[ "$PUBLISH_RESULT" == "success" ]]; then
             printf '%s\n' 'Crates.io publish job succeeded (new versions published or existing versions skipped).' | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            printf 'Crates.io publish job result: %s.\n' "$PUBLISH_RESULT" | tee -a "$GITHUB_STEP_SUMMARY"
+            printf 'Crates.io publish job result: %s (GitHub release result: %s).\n' "$PUBLISH_RESULT" "$GITHUB_RELEASE_RESULT" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
