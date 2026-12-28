@@ -257,6 +257,7 @@ fn process_overhead(c: &mut Criterion) {
     let plugin = ProcessDetector::new(ProcessConfig {
         command: Some(ProcessCommand::new("sh", [fixture, "detect-clean"])),
         timeout: Duration::from_secs(5),
+        persistent: false,
     });
     let mut group = c.benchmark_group("process-plugin-detect-clean");
     for case in &cases {

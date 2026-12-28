@@ -1,28 +1,41 @@
 //! `Detector` over the newline-delimited JSON protocol.
 //!
-//! Request: `{"method":"detect","input":"..."}`. Response:
+//! One-shot request: `{"method":"detect","input":"..."}`. Response:
 //! `{"entities":[{"kind","start","end","value?","confidence?"}]}`.
+//!
+//! Persistent mode adds a `request_id` to every request and response and
+//! negotiates the `detect` capability through a `hello` handshake at spawn;
+//! see [`crate::worker`] for the envelope contract.
 
 use crate::protocol;
+use crate::worker::PersistentWorker;
 use crate::{ProcessCommand, ProcessConfig};
 use do_context_shield_plugin_api::{Detector, DetectorError, Entity, resolve_overlaps};
 use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
 use std::time::Duration;
 
 /// Guidance returned when no detector executable is configured.
 const NO_COMMAND: &str =
     "process detector unavailable (no executable configured); pass `--detector-program <path>`";
 
+/// Capability name confirmed in the persistent-mode `hello` handshake.
+const CAPABILITY: &str = "detect";
+
 /// Detector that delegates to a local executable over the NDJSON protocol.
 pub struct ProcessDetector {
     config: ProcessConfig,
+    worker: Mutex<Option<PersistentWorker>>,
 }
 
 impl ProcessDetector {
     /// Build a detector from an explicit config.
     #[must_use]
     pub fn new(config: ProcessConfig) -> Self {
-        Self { config }
+        Self {
+            config,
+            worker: Mutex::new(None),
+        }
     }
 
     /// Current configuration.
@@ -48,23 +61,44 @@ impl ProcessDetector {
             ProcessConfig::with_command(command.clone()).with_timeout(timeout),
         ))
     }
-}
 
-impl Default for ProcessDetector {
-    fn default() -> Self {
-        Self::new(ProcessConfig::default())
+    /// Detect through the persistent worker, spawning it on first use.
+    fn detect_persistent(&self, input: &str) -> Result<Vec<Entity>, DetectorError> {
+        let Some(command) = self
+            .config
+            .command
+            .as_ref()
+            .filter(|command| !command.program.is_empty())
+        else {
+            return Err(DetectorError::Message(NO_COMMAND.to_owned()));
+        };
+        let mut guard = self.worker.lock().map_err(|_| {
+            DetectorError::Message("process detector worker lock was poisoned".to_owned())
+        })?;
+        if guard.is_none() {
+            let worker = PersistentWorker::spawn(
+                "detector",
+                &command.program,
+                &command.args,
+                CAPABILITY,
+                self.config.timeout,
+            )
+            .map_err(DetectorError::Message)?;
+            *guard = Some(worker);
+        }
+        let Some(worker) = guard.as_mut() else {
+            return Err(DetectorError::Message(
+                "process detector worker was not initialized".to_owned(),
+            ));
+        };
+        let response: Response = worker
+            .request("detect", &PersistentRequest { input })
+            .map_err(DetectorError::Message)?;
+        validate_response(input, &response)
     }
-}
 
-impl Detector for ProcessDetector {
-    /// Run the configured child once and return its validated entities.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DetectorError`] when no command is configured, the child
-    /// cannot be started, no response arrives within the configured timeout, or
-    /// the response violates the protocol contract.
-    fn detect(&self, input: &str) -> Result<Vec<Entity>, DetectorError> {
+    /// Detect through the one-shot driver (one child per call).
+    fn detect_oneshot(&self, input: &str) -> Result<Vec<Entity>, DetectorError> {
         let Some(command) = self
             .config
             .command
@@ -91,22 +125,67 @@ impl Detector for ProcessDetector {
         .map_err(DetectorError::Message)?;
         let response: Response =
             protocol::decode("detector", &line).map_err(DetectorError::Message)?;
-        if response.entities.is_empty() && response.text.is_none() {
-            return Err(DetectorError::Message(
-                "process detector returned zero entities without completion text signal".to_owned(),
-            ));
-        }
-        Ok(resolve_overlaps(validate_entities(
-            input,
-            &response.entities,
-        )?))
+        validate_response(input, &response)
     }
 }
 
-/// Request written as one JSON line on the child's stdin.
+impl Default for ProcessDetector {
+    fn default() -> Self {
+        Self::new(ProcessConfig::default())
+    }
+}
+
+impl Drop for ProcessDetector {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.worker.lock()
+            && let Some(mut worker) = guard.take()
+        {
+            let _ = worker.close();
+        }
+    }
+}
+
+impl Detector for ProcessDetector {
+    /// Run the configured child and return its validated entities.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DetectorError`] when no command is configured, the child
+    /// cannot be started, no response arrives within the configured timeout, or
+    /// the response violates the protocol contract.
+    fn detect(&self, input: &str) -> Result<Vec<Entity>, DetectorError> {
+        if self.config.persistent {
+            self.detect_persistent(input)
+        } else {
+            self.detect_oneshot(input)
+        }
+    }
+}
+
+/// Validate the detector response shared by both execution modes.
+fn validate_response(input: &str, response: &Response) -> Result<Vec<Entity>, DetectorError> {
+    if response.entities.is_empty() && response.text.is_none() {
+        return Err(DetectorError::Message(
+            "process detector returned zero entities without completion text signal".to_owned(),
+        ));
+    }
+    Ok(resolve_overlaps(validate_entities(
+        input,
+        &response.entities,
+    )?))
+}
+
+/// Request written as one JSON line on the child's stdin in one-shot mode.
 #[derive(Serialize)]
 struct Request<'a> {
     method: &'static str,
+    input: &'a str,
+}
+
+/// Request body sent through the persistent worker (which adds `request_id`
+/// and `method` to the envelope).
+#[derive(Serialize)]
+struct PersistentRequest<'a> {
     input: &'a str,
 }
 
