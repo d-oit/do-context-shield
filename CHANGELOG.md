@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Updated `field-offset` from yanked `0.3.6` to `0.3.8` (pulled in by `windows-acl` on Windows) so `cargo audit --deny warnings` passes. Also drops the now-unused `rustc_version` and `semver` transitive dependencies.
+
 - Replaced Windows-incompatible timeout test shell invocations with compiled process fixtures while keeping process termination and literal-argument coverage.
 
 - Added a bounded CI watchdog for hosted macOS capacity cancellations. It
