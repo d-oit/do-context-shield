@@ -2,7 +2,10 @@
 
 Status: implemented for all five capabilities (`crates/plugin-process`, registry name `process` per capability, CLI/MCP flags `--detector process`, `--judge process`, `--policy process`, `--transformer process`, `--vault process`).
 
-Transport: newline-delimited JSON on the child's stdin/stdout. One child process is started per operation: the request is written as a single line, exactly one response line is read, and the child is terminated as soon as its answer has been read. A long-lived server mode is not part of this version.
+Transport: newline-delimited JSON on the child's stdin/stdout. Two execution modes are available:
+
+- **One-shot** (default): one child process is started per operation. The request is written as a single line, exactly one response line is read, and the child is terminated as soon as its answer has been read.
+- **Persistent** (opt-in, detector and vault only): one child process is kept alive across many requests. See [Persistent worker mode](#persistent-worker-mode) below.
 
 Every method shares the same driver:
 
@@ -23,6 +26,53 @@ Every method shares the same driver:
 - A non-zero exit fails even when a response line was printed.
 - stderr is discarded and never logged, and error messages never echo input values. The pipeline additionally scrubs the input and detected values from any stage error text before it reaches a caller, so a backend cannot leak a value through an error.
 - Process executable selection is structured: pass one `--<capability>-program <PATH>` and repeat `--<capability>-arg <ARG>` once per argument, or configure `program` and an ordered `args` array under `[process_plugins.<capability>]`. Values are passed directly to the executable with no shell, whitespace splitting, quoting rules, or expansion; paths with spaces and empty arguments remain distinct. A missing or blank program fails before input is processed.
+
+## Persistent worker mode
+
+Persistent mode is **opt-in** via `ProcessConfig::with_persistent(true)` (programmatic API; CLI/MCP flags are not yet wired). It is currently implemented for the **detector** and **vault** capabilities. One-shot remains the default for every capability, and there is no silent fallback: if the persistent handshake or any request fails, the operation fails.
+
+### Handshake
+
+On spawn, the host sends a `hello` request (request id `0`):
+
+```json
+{"request_id":0,"method":"hello","version":1,"capabilities":["detect"]}
+```
+
+The child must respond with the same request id, the same version, and a `capabilities` array containing the requested capability:
+
+```json
+{"request_id":0,"version":1,"capabilities":["detect"]}
+```
+
+A missing field, wrong request id, unsupported version, or unconfirmed capability fails the spawn. The host never falls back to one-shot mode after a failed handshake.
+
+### Request/response envelope
+
+Every subsequent request adds a monotonic `request_id` (starting at `1`) and a `method` field alongside the capability's ordinary body:
+
+```json
+{"request_id":1,"method":"detect","input":"alice@example.com"}
+```
+
+The response must echo the same `request_id`:
+
+```json
+{"request_id":1,"entities":[{"kind":"email","start":0,"end":17,"confidence":0.99}]}
+```
+
+A missing, mismatched, or malformed `request_id` — or any other protocol violation (invalid JSON, oversized line, EOF, timeout) — **permanently fails the worker** and terminates the process tree. All subsequent operations on that adapter fail immediately; the worker never silently recovers.
+
+### Lifecycle
+
+- The worker is spawned lazily on the first operation and owned by the adapter behind a `Mutex` (serializing access, since the plugin traits are `Send + Sync`).
+- On adapter drop, the host sends a `close` request and then terminates the process tree regardless of the child's answer.
+- A stateful child (for example a vault keeping mappings in memory) preserves state across requests within the worker's lifetime. State does not survive worker termination.
+- stderr is discarded exactly as in one-shot mode; stdout carries only protocol data.
+
+### Gravity and limits
+
+The same bounds apply as one-shot mode: 8 MiB maximum response line, configurable timeout per request, process-tree containment on all error paths, and bounded reaping. The reader uses `fill_buf`/`consume` with a hard byte limit so a hostile child cannot force unbounded allocation by omitting newlines.
 
 ## Adversarial-response regression matrix
 

@@ -1,6 +1,6 @@
 //! `Vault` over the newline-delimited JSON protocol.
 //!
-//! Requests: `{"method":"vault_get_or_insert","scope":"...","kind":"...","original":"..."}`,
+//! One-shot requests: `{"method":"vault_get_or_insert","scope":"...","kind":"...","original":"..."}`,
 //! `{"method":"vault_resolve","scope":"...","token":"..."}`, and
 //! `{"method":"vault_delete_scope","scope":"..."}`. Responses:
 //! `{"token":"__DO_PRIVATE_EMAIL_1__"}`,
@@ -10,28 +10,42 @@
 //! The child owns the mapping store: `ProcessVault` keeps only the command line
 //! and starts one child per operation, so stability across calls is whatever
 //! that store provides. A stateless child re-issues tokens per call.
+//!
+//! In persistent mode (opt-in via [`ProcessConfig::with_persistent`]) one
+//! child serves all operations; a stateful child can preserve mappings in
+//! memory across requests within the worker's lifetime. The `hello` handshake
+//! confirms the `vault` capability; see [`crate::worker`] for the envelope.
 
 use crate::protocol;
+use crate::worker::PersistentWorker;
 use crate::{ProcessCommand, ProcessConfig};
 use do_context_shield_plugin_api::{Mapping, ScopeId, Vault, VaultError, is_placeholder_token};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
 use std::time::Duration;
 
 /// Guidance returned when no vault executable is configured.
 const NO_COMMAND: &str =
     "process vault unavailable (no executable configured); pass `--vault-program <path>`";
 
+/// Capability name confirmed in the persistent-mode `hello` handshake.
+const CAPABILITY: &str = "vault";
+
 /// Vault backed by a local executable over the NDJSON protocol.
 pub struct ProcessVault {
     config: ProcessConfig,
+    worker: Mutex<Option<PersistentWorker>>,
 }
 
 impl ProcessVault {
     /// Build a vault from an explicit config.
     #[must_use]
     pub fn new(config: ProcessConfig) -> Self {
-        Self { config }
+        Self {
+            config,
+            worker: Mutex::new(None),
+        }
     }
 
     /// Current configuration.
@@ -60,6 +74,68 @@ impl ProcessVault {
 
     /// Run one vault operation against the configured child.
     fn request<T: Serialize, R: DeserializeOwned>(&self, request: &T) -> Result<R, VaultError> {
+        if self.config.persistent {
+            self.request_persistent(request)
+        } else {
+            self.request_oneshot(request)
+        }
+    }
+
+    /// Run one vault operation through the persistent worker.
+    fn request_persistent<T: Serialize, R: DeserializeOwned>(
+        &self,
+        request: &T,
+    ) -> Result<R, VaultError> {
+        let Some(command) = self
+            .config
+            .command
+            .as_ref()
+            .filter(|command| !command.program.is_empty())
+        else {
+            return Err(VaultError::Message(NO_COMMAND.to_owned()));
+        };
+        let value = serde_json::to_value(request).map_err(|error| {
+            VaultError::Message(format!("vault request encoding failed: {error}"))
+        })?;
+        let serde_json::Value::Object(mut map) = value else {
+            return Err(VaultError::Message(
+                "vault request must be a JSON object".to_owned(),
+            ));
+        };
+        let method = map
+            .remove("method")
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .ok_or_else(|| VaultError::Message("vault request missing method".to_owned()))?;
+
+        let mut guard = self.worker.lock().map_err(|_| {
+            VaultError::Message("process vault worker lock was poisoned".to_owned())
+        })?;
+        if guard.is_none() {
+            let worker = PersistentWorker::spawn(
+                "vault",
+                &command.program,
+                &command.args,
+                CAPABILITY,
+                self.config.timeout,
+            )
+            .map_err(VaultError::Message)?;
+            *guard = Some(worker);
+        }
+        let Some(worker) = guard.as_mut() else {
+            return Err(VaultError::Message(
+                "process vault worker was not initialized".to_owned(),
+            ));
+        };
+        worker
+            .request(&method, &serde_json::Value::Object(map))
+            .map_err(VaultError::Message)
+    }
+
+    /// Run one vault operation through the one-shot driver.
+    fn request_oneshot<T: Serialize, R: DeserializeOwned>(
+        &self,
+        request: &T,
+    ) -> Result<R, VaultError> {
         let Some(command) = self
             .config
             .command
@@ -84,6 +160,16 @@ impl ProcessVault {
 impl Default for ProcessVault {
     fn default() -> Self {
         Self::new(ProcessConfig::default())
+    }
+}
+
+impl Drop for ProcessVault {
+    fn drop(&mut self) {
+        if let Ok(mut guard) = self.worker.lock()
+            && let Some(mut worker) = guard.take()
+        {
+            let _ = worker.close();
+        }
     }
 }
 

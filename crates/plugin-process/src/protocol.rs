@@ -10,18 +10,18 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 /// Maximum accepted size of one response line in bytes.
-const MAX_RESPONSE_BYTES: u64 = 8 * 1024 * 1024;
+pub(crate) const MAX_RESPONSE_BYTES: u64 = 8 * 1024 * 1024;
 
 /// How long a child that already closed its answer pipe may take to report its
 /// exit status before it is killed as a lingering process.
-const EXIT_GRACE: Duration = Duration::from_millis(100);
+pub(crate) const EXIT_GRACE: Duration = Duration::from_millis(100);
 
 /// How long to wait for a terminated process tree to disappear before giving
 /// up on reaping it. Bounds the whole call: `timeout + EXIT_GRACE + TREE_WAIT`.
-const TREE_WAIT: Duration = Duration::from_millis(500);
+pub(crate) const TREE_WAIT: Duration = Duration::from_millis(500);
 
 /// Poll interval used while waiting for an exit status or a thread.
-const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(2);
+pub(crate) const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(2);
 
 /// Encode a request as one JSON line (without the trailing newline).
 pub(crate) fn encode<T: Serialize>(label: &str, request: &T) -> Result<Vec<u8>, String> {
@@ -47,7 +47,7 @@ pub(crate) fn decode<T: DeserializeOwned>(label: &str, line: &str) -> Result<T, 
 /// fallback when containment could not be established (for example a Windows
 /// host that already holds the process in a non-breakaway job): a descendant
 /// may then outlive the direct child, which is reported rather than hidden.
-struct Containment {
+pub(crate) struct Containment {
     #[cfg(unix)]
     pid: Option<i32>,
     #[cfg(windows)]
@@ -56,7 +56,7 @@ struct Containment {
 
 impl Containment {
     /// Set up containment for a freshly spawned child.
-    fn new(child: &Child) -> Self {
+    pub(crate) fn new(child: &Child) -> Self {
         #[cfg(unix)]
         {
             Self {
@@ -86,7 +86,7 @@ impl Containment {
     }
 
     /// Terminate the whole tree, then reap the direct child within a bound.
-    fn terminate(&mut self, child: &mut Child) {
+    pub(crate) fn terminate(&mut self, child: &mut Child) {
         #[cfg(unix)]
         {
             if let Some(pid) = self.pid.and_then(rustix::process::Pid::from_raw) {
@@ -106,7 +106,7 @@ impl Containment {
 }
 
 /// Poll for the child's exit status without an unbounded `wait`.
-fn reap_bounded(child: &mut Child) {
+pub(crate) fn reap_bounded(child: &mut Child) {
     let deadline = Instant::now() + TREE_WAIT;
     loop {
         match child.try_wait() {
