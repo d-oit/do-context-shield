@@ -13,6 +13,7 @@ use do_context_shield_transformer_pseudonymize::PseudonymizingTransformer;
 use do_context_shield_vault_memory::MemoryVault;
 
 mod audit;
+mod canary_v2;
 mod errors;
 mod flow;
 mod judge;
