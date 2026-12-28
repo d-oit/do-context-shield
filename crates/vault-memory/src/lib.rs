@@ -1,7 +1,8 @@
 //! In-memory session-scoped vault.
 
 use do_context_shield_plugin_api::{
-    Mapping, ScopeId, Vault, VaultError, is_minted_placeholder_token, mint_placeholder,
+    Mapping, ScopeId, Vault, VaultError, is_any_minted_placeholder_token, mint_compact_placeholder,
+    mint_placeholder,
 };
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -15,6 +16,9 @@ pub struct MemoryVault {
     counters: HashMap<(String, String), u64>,
     /// Optional lifetime after which a mapping stops resolving.
     ttl: Option<Duration>,
+    /// Whether to mint compact tokens (`__DO_PRIVATE_<16_HEX>__`) instead of
+    /// the legacy kind-tagged format (`__DO_PRIVATE_<KIND>_<COUNTER>_<16_HEX>__`).
+    compact: bool,
 }
 
 /// One stored mapping with its insertion time.
@@ -29,6 +33,27 @@ impl MemoryVault {
     pub fn with_ttl(ttl: Duration) -> Self {
         Self {
             ttl: Some(ttl),
+            ..Self::default()
+        }
+    }
+
+    /// Build a vault that mints compact tokens instead of the legacy
+    /// kind-tagged format. Compact tokens omit the kind and counter, keeping
+    /// only the 64-bit entropy suffix; the kind is stored in the mapping.
+    #[must_use]
+    pub fn with_compact(compact: bool) -> Self {
+        Self {
+            compact,
+            ..Self::default()
+        }
+    }
+
+    /// Build a vault with both a TTL and compact token minting.
+    #[must_use]
+    pub fn with_ttl_and_compact(ttl: Duration, compact: bool) -> Self {
+        Self {
+            ttl: Some(ttl),
+            compact,
             ..Self::default()
         }
     }
@@ -66,13 +91,37 @@ impl Vault for MemoryVault {
         // Remove a stale entry before re-inserting it under the same key.
         self.mappings.remove(&key);
 
-        let counter_key = (scope.0.clone(), kind.to_owned());
-        let next = *self
-            .counters
-            .entry(counter_key)
-            .and_modify(|value| *value += 1)
-            .or_insert(1);
-        let token = mint_placeholder(kind, next)?;
+        let token = if self.compact {
+            // Compact tokens rely on random entropy alone (no counter), so
+            // retry on the astronomically unlikely collision with an existing
+            // token in this scope. Bounded to prevent an infinite loop if the
+            // entropy source is broken.
+            let mut attempts = 0;
+            loop {
+                let candidate = mint_compact_placeholder()?;
+                let collision = self
+                    .mappings
+                    .values()
+                    .any(|entry| entry.mapping.token == candidate && !self.expired(entry));
+                if !collision {
+                    break candidate;
+                }
+                attempts += 1;
+                if attempts >= 8 {
+                    return Err(VaultError::Message(
+                        "compact token collision retry limit reached".to_owned(),
+                    ));
+                }
+            }
+        } else {
+            let counter_key = (scope.0.clone(), kind.to_owned());
+            let next = *self
+                .counters
+                .entry(counter_key)
+                .and_modify(|value| *value += 1)
+                .or_insert(1);
+            mint_placeholder(kind, next)?
+        };
         let mapping = Mapping {
             kind: kind.to_owned(),
             original: original.to_owned(),
@@ -95,7 +144,7 @@ impl Vault for MemoryVault {
             .find(|((saved_scope, _, _), entry)| {
                 saved_scope == &scope.0
                     && entry.mapping.token == token
-                    && is_minted_placeholder_token(&entry.mapping.token)
+                    && is_any_minted_placeholder_token(&entry.mapping.token)
                     && !self.expired(entry)
             })
             .map(|(_, entry)| entry.mapping.clone()))
@@ -118,7 +167,7 @@ impl Vault for MemoryVault {
             let token = entry.mapping.token.as_str();
             if saved_scope == &scope.0
                 && wanted.contains(token)
-                && is_minted_placeholder_token(token)
+                && is_any_minted_placeholder_token(token)
                 && !self.expired(entry)
             {
                 found.entry(token).or_insert(&entry.mapping);
@@ -368,5 +417,101 @@ mod tests {
             Ok(batch) => assert_eq!(batch, vec![None]),
             Err(error) => panic!("unexpected error: {error}"),
         }
+    }
+
+    #[test]
+    fn compact_tokens_are_shorter_and_resolve() {
+        let mut vault = MemoryVault::with_compact(true);
+        let session = scope("s");
+        let mapping = stored(&mut vault, &session, "email", "alice@example.com");
+        // Compact format: __DO_PRIVATE_<16_HEX>__ = 31 chars total.
+        assert_eq!(mapping.token.len(), 31, "token: {}", mapping.token);
+        assert!(mapping.token.starts_with("__DO_PRIVATE_"));
+        assert!(mapping.token.ends_with("__"));
+        // The kind is NOT embedded in the compact token.
+        assert!(!mapping.token.contains("EMAIL"));
+        // Resolution returns the full mapping including kind.
+        let resolved = resolved(&vault, &session, &mapping.token);
+        assert_eq!(resolved, Some(mapping.clone()));
+        assert_eq!(resolved.map(|m| m.kind), Some("email".to_owned()));
+    }
+
+    #[test]
+    fn compact_tokens_are_stable_for_same_input() {
+        let mut vault = MemoryVault::with_compact(true);
+        let session = scope("s");
+        let first = stored(&mut vault, &session, "email", "alice@example.com");
+        let second = stored(&mut vault, &session, "email", "alice@example.com");
+        assert_eq!(first.token, second.token, "same input must give same token");
+    }
+
+    #[test]
+    fn compact_tokens_differ_for_different_inputs() {
+        let mut vault = MemoryVault::with_compact(true);
+        let session = scope("s");
+        let first = stored(&mut vault, &session, "email", "alice@example.com");
+        let second = stored(&mut vault, &session, "email", "bob@example.com");
+        assert_ne!(first.token, second.token);
+    }
+
+    #[test]
+    fn compact_tokens_are_scope_isolated() {
+        let mut vault = MemoryVault::with_compact(true);
+        let mapping = stored(&mut vault, &scope("one"), "email", "alice@example.com");
+        // Same token in a different scope must not resolve.
+        assert_eq!(resolved(&vault, &scope("two"), &mapping.token), None);
+        assert_eq!(
+            resolved(&vault, &scope("one"), &mapping.token),
+            Some(mapping)
+        );
+    }
+
+    #[test]
+    fn compact_and_legacy_tokens_coexist() {
+        // A vault in legacy mode must still resolve compact tokens minted by
+        // a compact-mode vault, and vice versa. Both formats are accepted by
+        // is_any_minted_placeholder_token.
+        let mut legacy = MemoryVault::default();
+        let mut compact = MemoryVault::with_compact(true);
+        let session = scope("s");
+
+        let legacy_mapping = stored(&mut legacy, &session, "email", "alice@example.com");
+        let compact_mapping = stored(&mut compact, &session, "email", "bob@example.com");
+
+        // Legacy token has the kind embedded.
+        assert!(legacy_mapping.token.contains("EMAIL"));
+        // Compact token does not.
+        assert!(!compact_mapping.token.contains("EMAIL"));
+
+        // Each vault resolves its own tokens.
+        assert_eq!(
+            resolved(&legacy, &session, &legacy_mapping.token),
+            Some(legacy_mapping)
+        );
+        assert_eq!(
+            resolved(&compact, &session, &compact_mapping.token),
+            Some(compact_mapping)
+        );
+    }
+
+    #[test]
+    fn compact_delete_scope_removes_mappings() {
+        let mut vault = MemoryVault::with_compact(true);
+        let session = scope("s");
+        let mapping = stored(&mut vault, &session, "email", "alice@example.com");
+        match vault.delete_scope(&session) {
+            Ok(()) => {}
+            Err(error) => panic!("unexpected error: {error}"),
+        }
+        assert_eq!(resolved(&vault, &session, &mapping.token), None);
+    }
+
+    #[test]
+    fn compact_ttl_expires_mappings() {
+        let mut vault = MemoryVault::with_ttl_and_compact(Duration::from_millis(1), true);
+        let session = scope("s");
+        let mapping = stored(&mut vault, &session, "email", "alice@example.com");
+        std::thread::sleep(Duration::from_millis(5));
+        assert_eq!(resolved(&vault, &session, &mapping.token), None);
     }
 }

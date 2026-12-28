@@ -95,7 +95,8 @@ pub use audit::{
 };
 pub use context::{DataCategory, ProcessingContext, RecipientClass, is_valid_jurisdiction};
 pub use placeholder::{
-    is_minted_placeholder_token, is_placeholder_token, is_valid_placeholder_kind, mint_placeholder,
+    is_any_minted_placeholder_token, is_compact_placeholder_token, is_minted_placeholder_token,
+    is_placeholder_token, is_valid_placeholder_kind, mint_compact_placeholder, mint_placeholder,
 };
 pub use secret::is_secret_kind;
 pub use spans::resolve_overlaps;
@@ -156,7 +157,8 @@ pub enum VaultError {
 mod tests {
     use super::{
         Action, AuditEvent, AuditOperation, AuditOutcome, DataCategory, ScopeId, SemanticLabel,
-        is_minted_placeholder_token, is_placeholder_token, is_valid_placeholder_kind,
+        is_any_minted_placeholder_token, is_compact_placeholder_token, is_minted_placeholder_token,
+        is_placeholder_token, is_valid_placeholder_kind, mint_compact_placeholder,
         mint_placeholder,
     };
 
@@ -287,5 +289,90 @@ mod tests {
         ] {
             assert!(!is_valid_placeholder_kind(kind), "{kind}");
         }
+    }
+
+    #[test]
+    fn compact_tokens_are_shaped_and_unguessable() {
+        let first = match mint_compact_placeholder() {
+            Ok(token) => token,
+            Err(error) => panic!("unexpected error: {error}"),
+        };
+        assert!(is_placeholder_token(&first), "{first}");
+        assert!(is_compact_placeholder_token(&first), "{first}");
+        assert!(is_any_minted_placeholder_token(&first), "{first}");
+        assert!(
+            !is_minted_placeholder_token(&first),
+            "compact is not legacy"
+        );
+        assert_eq!(first.len(), 31, "compact token is 31 chars: {first}");
+        let second = match mint_compact_placeholder() {
+            Ok(token) => token,
+            Err(error) => panic!("unexpected error: {error}"),
+        };
+        assert_ne!(first, second, "each compact token has fresh entropy");
+    }
+
+    #[test]
+    fn compact_format_is_distinguishable_from_legacy() {
+        // Legacy format always has underscores in the inner body.
+        let legacy = match mint_placeholder("email", 1) {
+            Ok(token) => token,
+            Err(error) => panic!("unexpected error: {error}"),
+        };
+        assert!(is_minted_placeholder_token(&legacy));
+        assert!(!is_compact_placeholder_token(&legacy));
+        assert!(is_any_minted_placeholder_token(&legacy));
+
+        // Compact format has no underscores in the inner body.
+        let compact = match mint_compact_placeholder() {
+            Ok(token) => token,
+            Err(error) => panic!("unexpected error: {error}"),
+        };
+        assert!(is_compact_placeholder_token(&compact));
+        assert!(!is_minted_placeholder_token(&compact));
+        assert!(is_any_minted_placeholder_token(&compact));
+    }
+
+    #[test]
+    fn compact_rejects_wrong_lengths_and_non_hex() {
+        // Too short.
+        assert!(!is_compact_placeholder_token("__DO_PRIVATE_ABC123__"));
+        // Too long.
+        assert!(!is_compact_placeholder_token(
+            "__DO_PRIVATE_0123456789abcdef0123__"
+        ));
+        // Non-hex characters.
+        assert!(!is_compact_placeholder_token(
+            "__DO_PRIVATE_zzzzzzzzzzzzzzzz__"
+        ));
+        // Contains underscore (would be legacy shape).
+        assert!(!is_compact_placeholder_token(
+            "__DO_PRIVATE_EMAIL_1_0123456789abcdef__"
+        ));
+        // Missing delimiters.
+        assert!(!is_compact_placeholder_token(
+            "__DO_PRIVATE_0123456789abcdef"
+        ));
+        assert!(!is_compact_placeholder_token(
+            "DO_PRIVATE_0123456789abcdef__"
+        ));
+    }
+
+    #[test]
+    fn any_minted_accepts_both_formats() {
+        let legacy = match mint_placeholder("email", 1) {
+            Ok(token) => token,
+            Err(error) => panic!("unexpected error: {error}"),
+        };
+        let compact = match mint_compact_placeholder() {
+            Ok(token) => token,
+            Err(error) => panic!("unexpected error: {error}"),
+        };
+        assert!(is_any_minted_placeholder_token(&legacy));
+        assert!(is_any_minted_placeholder_token(&compact));
+        // Non-tokens are rejected.
+        assert!(!is_any_minted_placeholder_token("hello"));
+        assert!(!is_any_minted_placeholder_token("__DO_PRIVATE___"));
+        assert!(!is_any_minted_placeholder_token("__DO_PRIVATE_EMAIL__"));
     }
 }
