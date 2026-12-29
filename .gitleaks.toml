@@ -16,6 +16,12 @@ regexes = [
     # Adversarial red-team corpus fixtures: a forged minted-shaped
     # placeholder (engine token format, never a real secret).
     '''__DO_PRIVATE_EMAIL_1_ABCDEF0123456789__''',
+    # Process-vault protocol fixtures (#324): the deterministic compact
+    # placeholder minted by the vault-compact/transform-compact fixture modes
+    # (engine token format, never a real secret). The generic-api-key rule
+    # extracts the full token as the matched secret, so the allowlist targets
+    # the complete literal.
+    '''__DO_PRIVATE_0123456789ABCDEF__''',
     # detector-decode fuzz seeds: encoded SYNTHETIC fixtures whose decoded
     # values carry the marker; the encoded form needs an explicit entry.
     '''YWxpY2UuU3ludGhldGljQGV4YW1wbGUuY29t''',
