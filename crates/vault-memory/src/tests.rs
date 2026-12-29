@@ -292,3 +292,99 @@ fn compact_ttl_expires_mappings() {
     std::thread::sleep(Duration::from_millis(5));
     assert_eq!(resolved(&vault, &session, &mapping.token), None);
 }
+
+#[test]
+fn batch_supports_transactions() {
+    let vault = MemoryVault::default();
+    assert!(vault.supports_batch());
+}
+
+#[test]
+fn batch_commit_preserves_inserts() {
+    let mut vault = MemoryVault::default();
+    let session = scope("s");
+    match vault.begin_batch() {
+        Ok(()) => {}
+        Err(error) => panic!("unexpected error: {error}"),
+    }
+    let mapping = stored(&mut vault, &session, "email", "alice@example.com");
+    match vault.commit_batch() {
+        Ok(()) => {}
+        Err(error) => panic!("unexpected error: {error}"),
+    }
+    assert_eq!(resolved(&vault, &session, &mapping.token), Some(mapping));
+}
+
+#[test]
+fn batch_abort_discards_inserts() {
+    let mut vault = MemoryVault::default();
+    let session = scope("s");
+    match vault.begin_batch() {
+        Ok(()) => {}
+        Err(error) => panic!("unexpected error: {error}"),
+    }
+    let mapping = stored(&mut vault, &session, "email", "alice@example.com");
+    match vault.abort_batch() {
+        Ok(()) => {}
+        Err(error) => panic!("unexpected error: {error}"),
+    }
+    assert_eq!(resolved(&vault, &session, &mapping.token), None);
+}
+
+#[test]
+fn batch_abort_preserves_pre_existing_mappings() {
+    let mut vault = MemoryVault::default();
+    let session = scope("s");
+    // Insert a mapping before the batch.
+    let existing = stored(&mut vault, &session, "email", "existing@example.com");
+
+    match vault.begin_batch() {
+        Ok(()) => {}
+        Err(error) => panic!("unexpected error: {error}"),
+    }
+    let batched = stored(&mut vault, &session, "email", "batched@example.com");
+    match vault.abort_batch() {
+        Ok(()) => {}
+        Err(error) => panic!("unexpected error: {error}"),
+    }
+
+    // Pre-existing mapping survives; batched mapping is gone.
+    assert_eq!(resolved(&vault, &session, &existing.token), Some(existing));
+    assert_eq!(resolved(&vault, &session, &batched.token), None);
+}
+
+#[test]
+fn batch_double_begin_fails() {
+    let mut vault = MemoryVault::default();
+    match vault.begin_batch() {
+        Ok(()) => {}
+        Err(error) => panic!("unexpected error: {error}"),
+    }
+    match vault.begin_batch() {
+        Ok(()) => panic!("expected an error for double begin"),
+        Err(error) => assert!(error.to_string().contains("already in progress")),
+    }
+    // Cleanup.
+    match vault.abort_batch() {
+        Ok(()) => {}
+        Err(error) => panic!("unexpected error: {error}"),
+    }
+}
+
+#[test]
+fn batch_commit_without_begin_fails() {
+    let mut vault = MemoryVault::default();
+    match vault.commit_batch() {
+        Ok(()) => panic!("expected an error for commit without begin"),
+        Err(error) => assert!(error.to_string().contains("no batch in progress")),
+    }
+}
+
+#[test]
+fn batch_abort_without_begin_fails() {
+    let mut vault = MemoryVault::default();
+    match vault.abort_batch() {
+        Ok(()) => panic!("expected an error for abort without begin"),
+        Err(error) => assert!(error.to_string().contains("no batch in progress")),
+    }
+}
