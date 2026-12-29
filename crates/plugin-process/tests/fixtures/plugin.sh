@@ -73,6 +73,7 @@ case "$mode" in
   judge-unknown-label) printf '%s\n' '{"judgments":[{"index":0,"label":"banana","confidence":0.9}]}' ;;
   # transformer
   transform-ok)       printf '%s\n' '{"text":"__DO_PRIVATE_EMAIL_1__","mappings":[{"kind":"email","original":"alice@example.com","token":"__DO_PRIVATE_EMAIL_1__"}]}' ;;
+  transform-compact)  printf '%s\n' '{"text":"__DO_PRIVATE_0123456789ABCDEF__","mappings":[{"kind":"email","original":"alice@example.com","token":"__DO_PRIVATE_0123456789ABCDEF__"}]}' ;;
   transform-wrapped)  printf '%s\n' '{"text":"<<__DO_PRIVATE_EMAIL_1__>>","mappings":[{"kind":"email","original":"alice@example.com","token":"__DO_PRIVATE_EMAIL_1__"}]}' ;;
   transform-redact)   printf '%s\n' '{"text":"__DO_PRIVATE_REDACTED__"}' ;;
   transform-leak)     printf '%s\n' '{"text":"alice@example.com __DO_PRIVATE_EMAIL_1__","mappings":[{"kind":"email","original":"alice@example.com","token":"__DO_PRIVATE_EMAIL_1__"}]}' ;;
@@ -104,6 +105,27 @@ case "$mode" in
     esac ;;
   vault-wrong-token) printf '%s\n' '{"mapping":{"kind":"email","original":"alice@example.com","token":"__DO_PRIVATE_EMAIL_9__"}}' ;;
   vault-miss)        printf '%s\n' '{"mapping":null}' ;;
+  # vault-compact: honors the optional "token_format":"compact" request field
+  # with deterministic tokens (a fresh child starts per one-shot request).
+  # Without the field it mints the legacy kind-tagged format, so both
+  # directions of the version skew are exercisable.
+  vault-compact)
+    case "$request" in
+      *vault_get_or_insert_many*)
+        case "$request" in
+          *'"token_format":"compact"'*) printf '%s\n' '{"results":[{"scope":"s1","kind":"email","original":"alice@example.com","token":"__DO_PRIVATE_0123456789ABCDEF__"}]}' ;;
+          *) printf '%s\n' '{"results":[{"scope":"s1","kind":"email","original":"alice@example.com","token":"__DO_PRIVATE_EMAIL_1_0123456789ABCDEF__"}]}' ;;
+        esac ;;
+      *vault_get_or_insert*)
+        case "$request" in
+          *'"token_format":"compact"'*) printf '%s\n' '{"token":"__DO_PRIVATE_0123456789ABCDEF__"}' ;;
+          *) printf '%s\n' '{"token":"__DO_PRIVATE_EMAIL_1_0123456789ABCDEF__"}' ;;
+        esac ;;
+      *vault_delete_scope*) printf '%s\n' '{"deleted":true}' ;;
+      *'"token":"__DO_PRIVATE_0123456789ABCDEF__"'*) printf '%s\n' '{"mapping":{"kind":"email","original":"alice@example.com","token":"__DO_PRIVATE_0123456789ABCDEF__"}}' ;;
+      *'"token":"__DO_PRIVATE_EMAIL_1_0123456789ABCDEF__"'*) printf '%s\n' '{"mapping":{"kind":"email","original":"alice@example.com","token":"__DO_PRIVATE_EMAIL_1_0123456789ABCDEF__"}}' ;;
+      *) printf '%s\n' '{"mapping":null}' ;;
+    esac ;;
   # shared
   # One byte past the documented 8 MiB response cap.
   oversized)
