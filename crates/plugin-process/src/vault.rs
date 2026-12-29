@@ -17,6 +17,9 @@
 //! confirms the `vault` capability; see [`crate::worker`] for the envelope.
 
 use crate::protocol;
+use crate::vault_batch::{
+    BatchInsertItem, BatchInsertRequest, BatchInsertResponse, validate_batch_results,
+};
 use crate::worker::PersistentWorker;
 use crate::{ProcessCommand, ProcessConfig};
 use do_context_shield_plugin_api::{Mapping, ScopeId, Vault, VaultError, is_placeholder_token};
@@ -36,6 +39,13 @@ const CAPABILITY: &str = "vault";
 pub struct ProcessVault {
     config: ProcessConfig,
     worker: Mutex<Option<PersistentWorker>>,
+    /// Whether to use the `vault_get_or_insert_many` batch wire method for
+    /// `get_or_insert_many`. Default `false`: the trait's sequential default
+    /// is used, preserving compatibility with children that only implement
+    /// the scalar methods. Opt in with [`ProcessVault::with_batch_insert`]
+    /// for children that implement the batch method; every result is then
+    /// validated against its request (see [`crate::vault_batch`]).
+    batch_insert: bool,
 }
 
 impl ProcessVault {
@@ -45,7 +55,15 @@ impl ProcessVault {
         Self {
             config,
             worker: Mutex::new(None),
+            batch_insert: false,
         }
+    }
+
+    /// Set whether to use the batch wire method for `get_or_insert_many`.
+    #[must_use]
+    pub fn with_batch_insert(mut self, batch_insert: bool) -> Self {
+        self.batch_insert = batch_insert;
+        self
     }
 
     /// Current configuration.
@@ -213,6 +231,42 @@ impl Vault for ProcessVault {
                 "process vault returned a token that could not be resolved".to_owned(),
             )),
         }
+    }
+
+    /// Ask the configured child for tokens for multiple items.
+    ///
+    /// When [`ProcessVault::with_batch_insert`] is enabled, items are sent in
+    /// one `vault_get_or_insert_many` round trip and every result is validated
+    /// against its request (see [`crate::vault_batch`]). Otherwise the trait's
+    /// sequential default is used, calling `get_or_insert` once per item.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VaultError`] when no command is configured, the child cannot
+    /// be started, no response arrives within the configured timeout, or any
+    /// result fails validation.
+    fn get_or_insert_many(
+        &mut self,
+        scope: &ScopeId,
+        items: &[(&str, &str)],
+    ) -> Result<Vec<Mapping>, VaultError> {
+        if !self.batch_insert {
+            let mut mappings = Vec::with_capacity(items.len());
+            for (kind, original) in items {
+                mappings.push(self.get_or_insert(scope, kind, original)?);
+            }
+            return Ok(mappings);
+        }
+        let request = BatchInsertRequest {
+            method: "vault_get_or_insert_many",
+            scope: &scope.0,
+            requests: items
+                .iter()
+                .map(|(kind, original)| BatchInsertItem { kind, original })
+                .collect(),
+        };
+        let response: BatchInsertResponse = self.request(&request)?;
+        validate_batch_results(&scope.0, items, response).map_err(VaultError::Message)
     }
 
     /// Ask the configured child to resolve a placeholder within a scope.
