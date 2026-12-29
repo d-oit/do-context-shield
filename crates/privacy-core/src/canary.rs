@@ -15,11 +15,15 @@ use sha2::Sha256;
 /// Domain separator, so the same key can never produce a tag for another purpose.
 const DOMAIN: &[u8] = b"do-context-shield-canary-v1\0";
 /// Marker prefix written before the token.
-const MARKER_PREFIX: &str = "<!-- do-context-shield-canary: ";
+pub(crate) const MARKER_PREFIX: &str = "<!-- do-context-shield-canary: ";
 /// Marker suffix written after the token.
 const MARKER_SUFFIX: &str = " -->";
 /// Minimum accepted key length in bytes.
 pub const MIN_KEY_BYTES: usize = 32;
+/// Maximum number of segments accepted in a v2 verification.
+pub const MAX_SEGMENTS: usize = 512;
+/// Maximum length of a v2 request identifier in bytes.
+pub const MAX_REQUEST_ID_BYTES: usize = 64;
 
 /// Canary failures.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -27,6 +31,20 @@ pub enum CanaryError {
     /// The key is shorter than [`MIN_KEY_BYTES`].
     #[error("canary key must be at least {MIN_KEY_BYTES} bytes")]
     KeyTooShort,
+    /// The request identifier is empty or exceeds [`MAX_REQUEST_ID_BYTES`].
+    #[error("canary request id must be 1..={MAX_REQUEST_ID_BYTES} bytes")]
+    InvalidRequestId,
+    /// The segment count is zero or exceeds [`MAX_SEGMENTS`].
+    #[error("canary segment count must be 1..={MAX_SEGMENTS}")]
+    InvalidSegmentCount,
+    /// The segment index is out of range for the declared total.
+    #[error("canary segment index {index} is out of range for {total} segments")]
+    SegmentIndexOutOfRange {
+        /// The invalid index.
+        index: usize,
+        /// The declared total.
+        total: usize,
+    },
 }
 
 /// The canary token for `scope` under `key`, as lowercase hex.
@@ -85,7 +103,7 @@ fn mac_for(key: &[u8], scope: &ScopeId) -> Result<Hmac<Sha256>, CanaryError> {
     Ok(mac)
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
         // Writing to a String cannot fail.
@@ -94,7 +112,7 @@ fn hex(bytes: &[u8]) -> String {
     out
 }
 
-fn decode_hex(text: &str) -> Option<[u8; 32]> {
+pub(crate) fn decode_hex(text: &str) -> Option<[u8; 32]> {
     if text.len() != 64 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
