@@ -8,11 +8,16 @@ use super::{PrivacyPipeline, ProcessingContext, Value, json};
 /// and prevents unbounded fan-out after JSON array allocation.
 pub(super) const MAX_BATCH_ITEMS: usize = 512;
 
-/// Sanitize every item sequentially, sharing one pipeline and session.
+/// Sanitize every item, sharing one pipeline and session.
 ///
-/// No item is returned unless every item succeeds. The sequential pipeline
-/// preserves token counters and mappings across duplicate values. Transport
-/// JSON-RPC batch arrays remain rejected; this is one typed tool call.
+/// Uses [`PrivacyPipeline::sanitize_batch`]: when the configured vault
+/// supports batch transactions (e.g. `MemoryVault`), all inserts are staged
+/// and only committed when every item succeeds — a failure on any item aborts
+/// the batch and leaves no resolvable mappings from it behind. Vaults without
+/// transaction support (e.g. `JsonVault`) fall back to sequential
+/// sanitization with no atomicity promise. No item is returned unless every
+/// item succeeds. Transport JSON-RPC batch arrays remain rejected; this is
+/// one typed tool call.
 pub(super) fn sanitize_batch(
     pipeline: &mut PrivacyPipeline,
     base: &ProcessingContext,
@@ -56,15 +61,14 @@ pub(super) fn sanitize_batch(
         return Ok(tool_error(id, &error.to_string()));
     }
     let scope = do_context_shield_plugin_api::ScopeId(session);
-    let mut sanitized = Vec::with_capacity(texts.len());
-    for text in texts {
-        match pipeline.sanitize(&scope, text, &context) {
-            Ok(result) => sanitized.push(result.text),
-            Err(error) => return Ok(tool_error(id, &error.to_string())),
+    match pipeline.sanitize_batch(&scope, &texts, &context) {
+        Ok(results) => {
+            let sanitized: Vec<String> = results.into_iter().map(|result| result.text).collect();
+            Ok(response(
+                id,
+                json!({"content":[{"type":"text","text":serde_json::to_string(&sanitized)?}]}),
+            ))
         }
+        Err(error) => Ok(tool_error(id, &error.to_string())),
     }
-    Ok(response(
-        id,
-        json!({"content":[{"type":"text","text":serde_json::to_string(&sanitized)?}]}),
-    ))
 }
