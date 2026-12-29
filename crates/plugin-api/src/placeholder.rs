@@ -101,3 +101,56 @@ pub fn mint_placeholder(kind: &str, counter: u64) -> Result<String, VaultError> 
         kind.to_ascii_uppercase()
     ))
 }
+
+/// Whether `token` has the compact vault format: `__DO_PRIVATE_<16_HEX>__`.
+///
+/// The compact format omits the kind and counter from the token body, keeping
+/// only the 64-bit entropy suffix. It is distinguishable from the legacy
+/// `__DO_PRIVATE_<KIND>_<COUNTER>_<16_HEX>__` format because the compact
+/// inner body contains no underscores (hex characters only), while the
+/// legacy format always has at least two underscore separators.
+///
+/// Kind information is carried by the vault mapping, not the token, so
+/// restoration looks up the token and returns the stored kind alongside the
+/// original value.
+#[must_use]
+pub fn is_compact_placeholder_token(token: &str) -> bool {
+    if !is_placeholder_token(token) {
+        return false;
+    }
+    let Some(inner) = token
+        .strip_prefix("__DO_PRIVATE_")
+        .and_then(|rest| rest.strip_suffix("__"))
+    else {
+        return false;
+    };
+    inner.len() == 16 && inner.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Whether `token` is a vault-minted token in either the legacy or compact
+/// format.
+#[must_use]
+pub fn is_any_minted_placeholder_token(token: &str) -> bool {
+    is_minted_placeholder_token(token) || is_compact_placeholder_token(token)
+}
+
+/// Mint a fresh compact placeholder token.
+///
+/// The compact format `__DO_PRIVATE_<16_HEX>__` carries only the 64-bit
+/// entropy suffix — the same entropy strength as the legacy format — without
+/// embedding the kind or counter. The vault stores the kind separately in the
+/// mapping and resolves tokens by exact match.
+///
+/// # Errors
+///
+/// Returns [`VaultError`] when the system entropy source is unavailable.
+pub fn mint_compact_placeholder() -> Result<String, VaultError> {
+    let mut suffix = [0u8; 8];
+    getrandom::fill(&mut suffix).map_err(|error| {
+        VaultError::Message(format!(
+            "cannot obtain entropy for a compact placeholder token ({error})"
+        ))
+    })?;
+    let entropy = u64::from_be_bytes(suffix);
+    Ok(format!("__DO_PRIVATE_{entropy:016X}__"))
+}

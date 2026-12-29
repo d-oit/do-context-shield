@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Added opt-in compact placeholder token format (`__DO_PRIVATE_<16_HEX>__`, 31 chars vs 39+ for legacy) alongside the legacy kind-tagged format. New `is_compact_placeholder_token`, `is_any_minted_placeholder_token`, and `mint_compact_placeholder` functions in `plugin-api`. `MemoryVault` gains `with_compact(true)` for opt-in compact minting with collision retry. Both formats resolve through the same vault; kind is stored in the mapping rather than embedded in the token (#324, foundation — vault-json and process vault support are follow-ups).
+
 - Added opt-in persistent worker mode for process plugins (detector and vault): one child process serves multiple correlated requests with `request_id` matching, a `hello` version/capability handshake at spawn, fail-closed permanent failure on any protocol violation, and bounded process-tree cleanup on drop. One-shot remains the default; there is no silent fallback (#322).
 
 - Added the bounded, session-scoped `context.sanitize_batch` tool and OpenCode chunked batching, reusing the existing sequential privacy pipeline. Added allowlisted `regex`/`extended` adapter selection and bounded idle/deleted-session retention that rejects active-work eviction and unresolved revocation expiry.
