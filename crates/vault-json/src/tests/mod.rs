@@ -3,6 +3,7 @@ use do_context_shield_plugin_api::Vault;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 mod batch;
+mod compact;
 mod crypto;
 mod encrypted;
 mod kdf;
@@ -76,6 +77,7 @@ fn persist_locked_creates_missing_parents_without_a_lock() {
         state: State::default(),
         format: Format::Plaintext,
         ttl: None,
+        compact: false,
     };
     match vault.persist_locked() {
         Ok(()) => {}
