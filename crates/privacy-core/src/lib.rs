@@ -8,6 +8,7 @@ use do_context_shield_plugin_api::{
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
+mod batch;
 mod validation;
 use validation::{validate_plan, validate_spans};
 
@@ -76,7 +77,7 @@ pub struct PrivacyPipeline {
     judge: Option<Box<dyn SemanticJudge>>,
     policy: Box<dyn Policy>,
     transformer: Box<dyn Transformer>,
-    vault: Box<dyn Vault>,
+    pub(crate) vault: Box<dyn Vault>,
     audit: Option<Mutex<Box<dyn AuditSink>>>,
 }
 

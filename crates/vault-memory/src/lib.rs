@@ -19,12 +19,21 @@ pub struct MemoryVault {
     /// Whether to mint compact tokens (`__DO_PRIVATE_<16_HEX>__`) instead of
     /// the legacy kind-tagged format (`__DO_PRIVATE_<KIND>_<COUNTER>_<16_HEX>__`).
     compact: bool,
+    /// Snapshot taken at `begin_batch` for atomic abort.
+    batch_snapshot: Option<BatchSnapshot>,
 }
 
 /// One stored mapping with its insertion time.
+#[derive(Clone)]
 pub(crate) struct Entry {
     pub(crate) mapping: Mapping,
     created_at: Instant,
+}
+
+/// Snapshot of vault state at `begin_batch` for atomic abort.
+struct BatchSnapshot {
+    mappings: HashMap<(String, String, String), Entry>,
+    counters: HashMap<(String, String), u64>,
 }
 
 impl MemoryVault {
@@ -191,6 +200,44 @@ impl Vault for MemoryVault {
         let ttl = self.ttl;
         self.mappings
             .retain(|_, entry| Self::live(ttl, entry.created_at.elapsed()));
+        Ok(())
+    }
+
+    fn supports_batch(&self) -> bool {
+        true
+    }
+
+    fn begin_batch(&mut self) -> Result<(), VaultError> {
+        if self.batch_snapshot.is_some() {
+            return Err(VaultError::Message(
+                "memory vault batch already in progress".to_owned(),
+            ));
+        }
+        self.batch_snapshot = Some(BatchSnapshot {
+            mappings: self.mappings.clone(),
+            counters: self.counters.clone(),
+        });
+        Ok(())
+    }
+
+    fn commit_batch(&mut self) -> Result<(), VaultError> {
+        if self.batch_snapshot.is_none() {
+            return Err(VaultError::Message(
+                "memory vault no batch in progress".to_owned(),
+            ));
+        }
+        self.batch_snapshot = None;
+        Ok(())
+    }
+
+    fn abort_batch(&mut self) -> Result<(), VaultError> {
+        let Some(snapshot) = self.batch_snapshot.take() else {
+            return Err(VaultError::Message(
+                "memory vault no batch in progress".to_owned(),
+            ));
+        };
+        self.mappings = snapshot.mappings;
+        self.counters = snapshot.counters;
         Ok(())
     }
 }
