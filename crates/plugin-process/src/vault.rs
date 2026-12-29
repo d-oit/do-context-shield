@@ -17,6 +17,9 @@
 //! confirms the `vault` capability; see [`crate::worker`] for the envelope.
 
 use crate::protocol;
+use crate::vault_batch::{
+    BatchInsertItem, BatchInsertRequest, BatchInsertResponse, validate_batch_results,
+};
 use crate::worker::PersistentWorker;
 use crate::{ProcessCommand, ProcessConfig};
 use do_context_shield_plugin_api::{Mapping, ScopeId, Vault, VaultError, is_placeholder_token};
@@ -213,6 +216,35 @@ impl Vault for ProcessVault {
                 "process vault returned a token that could not be resolved".to_owned(),
             )),
         }
+    }
+
+    /// Ask the configured child for tokens for multiple items in one round trip.
+    ///
+    /// Every result is validated against its request: scope, kind, and
+    /// original must match exactly at the same index. Cardinality, duplicates,
+    /// aliasing, and instability within the batch all fail closed. See
+    /// [`crate::vault_batch`] for the validation contract.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VaultError`] when no command is configured, the child cannot
+    /// be started, no response arrives within the configured timeout, or any
+    /// result fails validation.
+    fn get_or_insert_many(
+        &mut self,
+        scope: &ScopeId,
+        items: &[(&str, &str)],
+    ) -> Result<Vec<Mapping>, VaultError> {
+        let request = BatchInsertRequest {
+            method: "vault_get_or_insert_many",
+            scope: &scope.0,
+            requests: items
+                .iter()
+                .map(|(kind, original)| BatchInsertItem { kind, original })
+                .collect(),
+        };
+        let response: BatchInsertResponse = self.request(&request)?;
+        validate_batch_results(&scope.0, items, response).map_err(VaultError::Message)
     }
 
     /// Ask the configured child to resolve a placeholder within a scope.

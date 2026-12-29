@@ -63,6 +63,7 @@ mod policy;
 mod protocol;
 mod transformer;
 mod vault;
+mod vault_batch;
 mod wire;
 mod worker;
 
