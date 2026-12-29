@@ -132,6 +132,9 @@ pub struct JsonVault {
     /// Lifetime after which a stored mapping stops resolving; `None` keeps
     /// mappings until the scope is forgotten or the file is deleted.
     ttl: Option<Duration>,
+    /// Whether to mint compact tokens (`__DO_PRIVATE_<16_HEX>__`) instead of
+    /// the legacy kind-tagged format (`__DO_PRIVATE_<KIND>_<COUNTER>_<16_HEX>__`).
+    compact: bool,
 }
 
 impl JsonVault {
@@ -190,6 +193,16 @@ impl JsonVault {
         self
     }
 
+    /// Build a vault that mints compact tokens instead of the legacy
+    /// kind-tagged format. Compact tokens omit the kind and counter, keeping
+    /// only the 64-bit entropy suffix; the kind is stored in the mapping.
+    /// Both formats resolve through the same vault.
+    #[must_use]
+    pub fn with_compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
+        self
+    }
+
     /// Rewrite an existing plaintext vault file in the encrypted format.
     ///
     /// The rewrite goes through the same temporary-file-and-rename path as a
@@ -223,6 +236,7 @@ impl JsonVault {
             state,
             format: Format::Encrypted(key),
             ttl: None,
+            compact: false,
         }
         .persist_locked()
     }
@@ -241,6 +255,7 @@ impl JsonVault {
             state,
             format,
             ttl: None,
+            compact: false,
         })
     }
 

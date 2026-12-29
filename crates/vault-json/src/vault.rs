@@ -2,7 +2,8 @@
 //! storage-format module stays under the LOC ceiling.
 
 use do_context_shield_plugin_api::{
-    Mapping, ScopeId, Vault, VaultError, is_minted_placeholder_token, mint_placeholder,
+    Mapping, ScopeId, Vault, VaultError, is_any_minted_placeholder_token, mint_compact_placeholder,
+    mint_placeholder,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -70,23 +71,22 @@ impl JsonVault {
                 && record.mapping.kind == kind
                 && record.mapping.original == original
         }) {
-            if is_minted_placeholder_token(&self.state.mappings[index].mapping.token) {
+            if is_any_minted_placeholder_token(&self.state.mappings[index].mapping.token) {
                 return Ok(self.state.mappings[index].mapping.clone());
             }
             // A vault created before entropy-bearing tokens was introduced
             // must never keep its guessable token as a live alias. Rotate the
             // mapping on first use and make the old token permanently miss.
-            let next = self.next_counter(scope, kind)?;
-            let token = mint_placeholder(kind, next)?;
+            let token = self.mint_token_locked(scope, kind)?;
             self.state.mappings[index].mapping.token = token;
             return Ok(self.state.mappings[index].mapping.clone());
         }
 
-        let next = self.next_counter(scope, kind)?;
+        let token = self.mint_token_locked(scope, kind)?;
         let mapping = Mapping {
             kind: kind.to_owned(),
             original: original.to_owned(),
-            token: mint_placeholder(kind, next)?,
+            token,
         };
         self.state.mappings.push(MappingRecord {
             scope: scope.0.clone(),
@@ -94,6 +94,39 @@ impl JsonVault {
             created_at: crate::unix_now(),
         });
         Ok(mapping)
+    }
+
+    /// Mint a token for `scope`/`kind`, honoring the compact format flag.
+    ///
+    /// Compact tokens rely on random entropy alone (no counter), so retry on
+    /// the astronomically unlikely collision with an existing token in this
+    /// scope. Bounded to prevent an infinite loop if the entropy source is
+    /// broken. Legacy tokens use the per-kind counter as before.
+    ///
+    /// The caller must hold the exclusive [`Lock`] and have already reloaded.
+    fn mint_token_locked(&mut self, scope: &ScopeId, kind: &str) -> Result<String, VaultError> {
+        if self.compact {
+            let mut attempts = 0;
+            loop {
+                let candidate = mint_compact_placeholder()?;
+                let collision = self.state.mappings.iter().any(|record| {
+                    record.scope == scope.0
+                        && record.mapping.token == candidate
+                        && !self.expired(record)
+                });
+                if !collision {
+                    return Ok(candidate);
+                }
+                attempts += 1;
+                if attempts >= 8 {
+                    return Err(VaultError::Message(
+                        "compact token collision retry limit reached".to_owned(),
+                    ));
+                }
+            }
+        }
+        let next = self.next_counter(scope, kind)?;
+        mint_placeholder(kind, next)
     }
 }
 
@@ -144,7 +177,7 @@ impl Vault for JsonVault {
             .find(|record| {
                 record.scope == scope.0
                     && record.mapping.token == token
-                    && is_minted_placeholder_token(&record.mapping.token)
+                    && is_any_minted_placeholder_token(&record.mapping.token)
                     && !self.expired(record)
             })
             .map(|record| record.mapping))
@@ -166,7 +199,7 @@ impl Vault for JsonVault {
             let token = record.mapping.token.as_str();
             if record.scope == scope.0
                 && wanted.contains(token)
-                && is_minted_placeholder_token(token)
+                && is_any_minted_placeholder_token(token)
                 && !self.expired(record)
             {
                 found.entry(token).or_insert(&record.mapping);
