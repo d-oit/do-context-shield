@@ -68,3 +68,10 @@ path = "fuzz_targets/fuzz_mcp_parse.rs"
 test = false
 required-features = ["fuzz"]
 doc = false
+
+[[bin]]
+name = "fuzz_canary_v2"
+path = "fuzz_targets/fuzz_canary_v2.rs"
+test = false
+required-features = ["fuzz"]
+doc = false
