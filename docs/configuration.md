@@ -40,6 +40,7 @@ Every variable is optional; an unset or empty variable keeps the file value. Val
 | `DO_CONTEXT_SHIELD_VAULT_FILE` | `[vault] vault_file` |
 | `DO_CONTEXT_SHIELD_VAULT_TTL_SECONDS` | `[vault] vault_ttl_seconds` |
 | `DO_CONTEXT_SHIELD_VAULT_KEY_FILE` | `[vault] vault_key_file` |
+| `DO_CONTEXT_SHIELD_VAULT_COMPACT` | `[vault] vault_compact` (`true`, `false`, `1`, `0`) |
 | `DO_CONTEXT_SHIELD_AUDIT_FILE` | `[audit] audit_file` |
 | `DO_CONTEXT_SHIELD_RECIPIENT` | `[context] recipient` |
 | `DO_CONTEXT_SHIELD_DATA_CATEGORY` | `[context] data_category` |
@@ -146,6 +147,7 @@ section. `purpose` text is never reported by the `config` diagnostic.
 | `vault_file` | path | unset | required by `vault = "json"`; selects the JSON vault on its own |
 | `vault_ttl_seconds` | seconds | unset | memory or JSON vault; a one-shot process exits before a memory-vault lifetime matters, while a persisted JSON mapping is bounded across processes |
 | `vault_key_file` | path | unset | 64-hex-character key that encrypts the JSON vault at rest; requires `vault_file`, and permissions must be owner-only (Unix mode `0600`; Windows ACLs restricted to the current user, SYSTEM, and Administrators) |
+| `vault_compact` | `true`, `false` | `false` | mint compact restoration tokens (`__DO_PRIVATE_<16_HEX>__`, 31 characters) instead of the legacy kind-tagged format; applies to the memory, JSON, and process vaults, and both families keep resolving |
 
 A `vault_ttl_seconds` on the JSON vault bounds how long a persisted original
 stays resolvable: every mapping is written with its timestamp, `restore` (and
@@ -155,6 +157,18 @@ elapsed. Counters are never reset, so an expired token is never reissued for a
 different value. Mappings written before a TTL was configured carry no
 timestamp; they keep resolving until the first locked write stamps them, after
 which the TTL applies normally. `forget` remains the immediate eraser.
+
+A `vault_compact = true` asks the selected vault to mint compact tokens
+(`__DO_PRIVATE_<16_HEX>__`, 31 characters) for new mappings. The token keeps
+the same 64-bit entropy and one-token-per-value stability as the legacy
+`__DO_PRIVATE_<KIND>_<COUNTER>_<16_HEX>__` format and simply omits the kind and
+counter, which the mapping stores instead. Both families keep resolving, so
+turning the setting on or off never invalidates persisted mappings and an
+existing vault file is read unchanged; only newly minted tokens use the new
+shape. `--vault-compact` opts in per command and `--no-vault-compact` overrides
+a file or environment value that enables it. The process vault forwards the
+choice as the optional `token_format` request field, so a child that ignores
+the field keeps its own token family (`docs/process-plugin.md`).
 ### `[audit]`
 
 | Key | Values | Default | Notes |

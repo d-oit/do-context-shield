@@ -41,7 +41,7 @@ fn assert_token_entropy(rest: &str, text: &str) {
 
 /// Every environment variable the binary reads. Cleared by [`cmd`] so an
 /// ambient value can never change a test.
-pub const CONFIG_ENV_VARS: [&str; 14] = [
+pub const CONFIG_ENV_VARS: [&str; 15] = [
     "DO_CONTEXT_SHIELD_AUDIT_FILE",
     "DO_CONTEXT_SHIELD_DATA_CATEGORY",
     "DO_CONTEXT_SHIELD_DETECTOR",
@@ -53,6 +53,7 @@ pub const CONFIG_ENV_VARS: [&str; 14] = [
     "DO_CONTEXT_SHIELD_TOOLS",
     "DO_CONTEXT_SHIELD_TRANSFORMER",
     "DO_CONTEXT_SHIELD_VAULT",
+    "DO_CONTEXT_SHIELD_VAULT_COMPACT",
     "DO_CONTEXT_SHIELD_VAULT_FILE",
     "DO_CONTEXT_SHIELD_VAULT_KEY_FILE",
     "DO_CONTEXT_SHIELD_VAULT_TTL_SECONDS",

@@ -9,9 +9,11 @@ use std::path::PathBuf;
 mod path;
 mod process;
 mod vault_args;
+mod vault_selection;
 pub(crate) use path::{PathInputArgs, PathOutputArgs};
 pub(crate) use process::ProcessArgs;
 pub(crate) use vault_args::VaultArgs;
+pub(crate) use vault_selection::VaultSelection;
 
 #[derive(Parser)]
 #[command(
@@ -413,14 +415,6 @@ pub(crate) struct DetectorSelection {
     /// never takes every core automatically.
     #[arg(long, value_name = "THREADS")]
     pub(crate) model_threads: Option<usize>,
-}
-
-/// Vault plugin selection shared by sanitize, restore, and mcp-stdio.
-#[derive(Args, Default, Clone)]
-pub(crate) struct VaultSelection {
-    /// Vault plugin: `memory`, `json` (with `--vault-file`), or `process` (local executable).
-    #[arg(long, value_parser = ["memory", "json", "process"])]
-    pub(crate) vault: Option<String>,
 }
 
 /// Policy and optional judge selection for a policy-only simulation.

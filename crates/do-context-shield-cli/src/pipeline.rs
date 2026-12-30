@@ -75,16 +75,19 @@ fn build_vault(
     let vault_file = resolved.vault_file.as_deref();
     let vault_key_file = resolved.vault_key_file.as_deref();
     Ok(match config::vault_kind(resolved)? {
-        config::VaultKind::Process => Box::new(ProcessVault::from_selection(
-            resolved.vault_process.as_ref(),
-            timeout,
-        )?),
+        config::VaultKind::Process => {
+            let vault = ProcessVault::from_selection(resolved.vault_process.as_ref(), timeout)?;
+            Box::new(vault.with_compact(resolved.vault_compact))
+        }
         config::VaultKind::Json => do_context_shield_plugin_registry::json_vault(
             config::json_vault_file(vault_file)?,
             vault_key_file,
             resolved.vault_ttl_seconds.map(Duration::from_secs),
+            resolved.vault_compact,
         )?,
-        config::VaultKind::Memory => do_context_shield_plugin_registry::vault("memory")?,
+        config::VaultKind::Memory => {
+            do_context_shield_plugin_registry::memory_vault(resolved.vault_compact)
+        }
     })
 }
 

@@ -22,6 +22,7 @@ pub(crate) fn build_vault(
     timeout: Duration,
 ) -> Result<Box<dyn Vault>, Box<dyn std::error::Error>> {
     let ttl = config.vault_ttl_seconds;
+    let compact = config.vault_compact;
     let vault: Box<dyn Vault> = match config.vault.as_deref() {
         Some("process") => {
             if config.vault_file.is_some() {
@@ -34,17 +35,17 @@ pub(crate) fn build_vault(
                 return Err(key_requires_json_vault("process"));
             }
             reject_ttl(ttl, "process")?;
-            Box::new(ProcessVault::from_selection(
-                config.vault_process.as_ref(),
-                timeout,
-            )?)
+            Box::new(
+                ProcessVault::from_selection(config.vault_process.as_ref(), timeout)?
+                    .with_compact(compact),
+            )
         }
         Some("json") => {
             let path = config.vault_file.take().ok_or(
                 "vault `json` requires a vault file (`vault_file` or `--vault-file <path>`)",
             )?;
             let key_file = config.vault_key_file.take();
-            json_vault(&path, key_file.as_deref(), ttl)?
+            json_vault(&path, key_file.as_deref(), ttl, compact)?
         }
         Some("memory") => {
             if config.vault_file.is_some() {
@@ -56,20 +57,20 @@ pub(crate) fn build_vault(
             if config.vault_key_file.is_some() {
                 return Err(key_requires_json_vault("memory"));
             }
-            memory_vault(ttl)
+            memory_vault(ttl, compact)
         }
         Some(other) => return Err(format!("unknown vault plugin `{other}`").into()),
         None => {
             if let Some(path) = config.vault_file.take() {
                 let key_file = config.vault_key_file.take();
-                json_vault(&path, key_file.as_deref(), ttl)?
+                json_vault(&path, key_file.as_deref(), ttl, compact)?
             } else if config.vault_key_file.is_some() {
                 return Err(
                     "`vault_key_file` (`--vault-key-file`) requires a vault file (`vault_file` or `--vault-file <path>`) for the JSON vault"
                         .into(),
                 );
             } else {
-                memory_vault(ttl)
+                memory_vault(ttl, compact)
             }
         }
     };
@@ -86,11 +87,13 @@ fn json_vault(
     path: &Path,
     key_file: Option<&Path>,
     ttl_seconds: Option<u64>,
+    compact: bool,
 ) -> Result<Box<dyn Vault>, Box<dyn std::error::Error>> {
     Ok(do_context_shield_plugin_registry::json_vault(
         path,
         key_file,
         ttl_seconds.map(Duration::from_secs),
+        compact,
     )?)
 }
 
@@ -114,10 +117,13 @@ fn reject_ttl(ttl: Option<u64>, name: &str) -> Result<(), Box<dyn std::error::Er
 }
 
 /// In-process memory vault; with a TTL, mappings stop resolving after it.
-fn memory_vault(ttl_seconds: Option<u64>) -> Box<dyn Vault> {
+fn memory_vault(ttl_seconds: Option<u64>, compact: bool) -> Box<dyn Vault> {
     match ttl_seconds {
-        Some(seconds) => Box::new(MemoryVault::with_ttl(Duration::from_secs(seconds))),
-        None => Box::new(MemoryVault::default()),
+        Some(seconds) => Box::new(MemoryVault::with_ttl_and_compact(
+            Duration::from_secs(seconds),
+            compact,
+        )),
+        None => Box::new(MemoryVault::with_compact(compact)),
     }
 }
 

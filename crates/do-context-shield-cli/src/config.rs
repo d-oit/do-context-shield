@@ -132,6 +132,7 @@ pub(crate) struct VaultConfig {
     pub(crate) vault_file: Option<PathBuf>,
     pub(crate) vault_ttl_seconds: Option<u64>,
     pub(crate) vault_key_file: Option<PathBuf>,
+    pub(crate) vault_compact: Option<bool>,
 }
 
 /// Optional local audit-log destination.
@@ -323,6 +324,7 @@ pub(crate) struct Resolved {
     pub(crate) audit_max_bytes: Option<u64>,
     pub(crate) vault_process: Option<ProcessCommand>,
     pub(crate) vault_ttl_seconds: Option<u64>,
+    pub(crate) vault_compact: bool,
     pub(crate) recipient: String,
     pub(crate) data_category: String,
     pub(crate) purpose: Option<String>,
@@ -353,6 +355,8 @@ pub(crate) fn resolve(cli: &CliSelection, config: &Config) -> Resolved {
     let vault = &config.vault;
     let context = &config.context;
     let process_plugins = &config.process_plugins;
+    // Read before the struct literal moves fields out of `cli`.
+    let cli_vault_compact = cli.vault.compact();
     // A working-directory file is repository content: its `[context]` must not
     // weaken the conservative defaults. Environment overrides are applied over
     // the file, so a field the environment supplied is trusted regardless of
@@ -408,6 +412,7 @@ pub(crate) fn resolve(cli: &CliSelection, config: &Config) -> Resolved {
             config.is_explicit(),
         ),
         vault_ttl_seconds: cli.vault_ttl_seconds.or(vault.vault_ttl_seconds),
+        vault_compact: cli_vault_compact.or(vault.vault_compact).unwrap_or(false),
         recipient: pick(
             cli.context.recipient,
             trusted_file_value(

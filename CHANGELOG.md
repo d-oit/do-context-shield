@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Wired the opt-in compact token format into the CLI and MCP server: `--vault-compact` / `--no-vault-compact`, the `[vault] vault_compact` configuration key, and `DO_CONTEXT_SHIELD_VAULT_COMPACT` select compact minting (`__DO_PRIVATE_<16_HEX>__`, 31 chars) for the memory, JSON, and process vaults, with the usual CLI > environment > file > default precedence and a `vault_compact` entry in the `config` report. Both token families keep resolving, so persisted mappings are never rewritten or invalidated (#324, CLI wiring — the acceptance-criteria benchmark remains a follow-up).
+
 - Added opt-in compact token minting to `JsonVault` via `with_compact(true)`: compact tokens (`__DO_PRIVATE_<16_HEX>__`, 31 chars) are minted with collision retry instead of the legacy kind-tagged format. Both formats resolve through the same vault regardless of the mode it was opened with — a legacy-mode vault resolves compact tokens and vice versa (#324, vault-json support — process vault support is a follow-up).
 
 - Added opt-in compact token negotiation to `ProcessVault` via `with_compact(true)`: insert requests (`vault_get_or_insert`, `vault_get_or_insert_many`) then carry an optional `"token_format":"compact"` field asking the child to mint compact tokens (`__DO_PRIVATE_<16_HEX>__`, 31 chars). The field is omitted entirely by default, so existing children see byte-identical requests; the child owns token policy, so children that honor the field mint compact tokens and children that ignore it keep their usual format, with the host's shape and resolve round-trip verification identical for both families (#324, process vault support — CLI/privacy-core wiring is a follow-up).

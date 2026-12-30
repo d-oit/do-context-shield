@@ -32,6 +32,7 @@ pub(crate) struct EnvSet {
     pub(crate) vault_key_file: bool,
     pub(crate) audit_file: bool,
     pub(crate) vault_ttl_seconds: bool,
+    pub(crate) vault_compact: bool,
     pub(crate) recipient: bool,
     pub(crate) data_category: bool,
     pub(crate) purpose: bool,
@@ -106,6 +107,14 @@ pub(super) fn apply(config: &mut Config) -> Result<(), Box<dyn std::error::Error
         config.vault.vault_ttl_seconds = Some(seconds);
         config.env.vault_ttl_seconds = true;
     }
+    if let Some(value) = var("DO_CONTEXT_SHIELD_VAULT_COMPACT") {
+        config.vault.vault_compact = Some(parse_flag(
+            &value,
+            "DO_CONTEXT_SHIELD_VAULT_COMPACT",
+            "vault_compact",
+        )?);
+        config.env.vault_compact = true;
+    }
     if let Some(value) = var("DO_CONTEXT_SHIELD_RECIPIENT") {
         checked(
             &value,
@@ -162,4 +171,22 @@ fn checked(
         .into());
     }
     Ok(())
+}
+
+/// Read a boolean variable value as `true`/`false` or `1`/`0`, naming the
+/// variable and field on a rejected value.
+///
+/// # Errors
+///
+/// Returns an error naming the variable, the field, the rejected value, and
+/// the accepted values.
+fn parse_flag(value: &str, name: &str, field: &str) -> Result<bool, Box<dyn std::error::Error>> {
+    match value.to_ascii_lowercase().as_str() {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
+        _ => Err(format!(
+            "environment variable {name}: unknown {field} `{value}` (allowed: true, false, 1, 0)"
+        )
+        .into()),
+    }
 }

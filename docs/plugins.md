@@ -19,7 +19,7 @@ replaces every value of a kind with one kind-only token
 their output cannot be restored and equal values of one kind become
 indistinguishable. Secrets are redacted under all three.
 
-Implementations are selected by logical plugin name. The JSON vault is the one implementation whose name is not enough: it is file-backed, so it is built with `plugin_registry::json_vault(path, key_file)` from the resolved `vault_file`/`--vault-file` and the optional `vault_key_file`/`--vault-key-file` (calling `vault("json")` reports that argument requirement instead of an unknown plugin).
+Implementations are selected by logical plugin name. The JSON vault is the one implementation whose name is not enough: it is file-backed, so it is built with `plugin_registry::json_vault(path, key_file, ttl, compact)` from the resolved `vault_file`/`--vault-file` and the optional `vault_key_file`/`--vault-key-file` (calling `vault("json")` reports that argument requirement instead of an unknown plugin).
 
 Every capability can also run behind a process boundary: `crates/plugin-process` speaks newline-delimited JSON to a user-configured local executable (`docs/process-plugin.md`), so an implementation written in another language needs no Rust dynamic-library ABI. Compiled-in plugins remain the default; the process boundary is opt-in per capability. Select `process` and pass one `--<capability>-program <PATH>` plus repeatable `--<capability>-arg <ARG>` on commands that expose that capability: `sanitize`/`mcp-stdio` carry the pipeline selections, `explain-policy` detector/judge/policy selections, `inspect` the detector, and `restore`/`forget` the vault. The timeout is set with `--process-timeout-ms`.
 
