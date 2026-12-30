@@ -89,7 +89,7 @@ pub(crate) enum Command {
     EncryptVault(EncryptVaultArgs),
     #[command(
         about = "Verify the integrity chain of a local audit file",
-        long_about = "Verify the integrity chain of a local audit file.\n\nReports only the format marker, record count, and \u2014 on failure \u2014 a 1-based record index plus a safe category (`record_hash_mismatch`, `sequence_gap`, `truncated`, ...). Serialized events, paths, and parser diagnostics never appear in the report. Legacy v1 files are recognized as not chained; the command never rewrites or upgrades them."
+        long_about = "Verify the integrity chain of a local audit file.\n\nReports only the format marker, record count, and — on failure — a 1-based record index plus a safe category (`record_hash_mismatch`, `sequence_gap`, `truncated`, ...). Serialized events, paths, and parser diagnostics never appear in the report. Legacy v1 files are recognized as not chained; the command never rewrites or upgrades them."
     )]
     VerifyAudit(VerifyAuditArgs),
     #[command(about = "Check stdin for a canary marker issued by this shield for a session")]
