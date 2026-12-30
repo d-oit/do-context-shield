@@ -159,9 +159,18 @@ fn v2_bound_complete_request_verifies() {
     let seg2 = bound_segment(&key, "s1", "req-1", 2, 3, "segment C body");
 
     let segments = vec![
-        Segment { index: 0, content: &seg0 },
-        Segment { index: 1, content: &seg1 },
-        Segment { index: 2, content: &seg2 },
+        Segment {
+            index: 0,
+            content: &seg0,
+        },
+        Segment {
+            index: 1,
+            content: &seg1,
+        },
+        Segment {
+            index: 2,
+            content: &seg2,
+        },
     ];
     assert_eq!(
         verify_segments_v2_bound(&key, &scope("s1"), "req-1", &segments),
@@ -173,7 +182,10 @@ fn v2_bound_complete_request_verifies() {
 fn v2_bound_single_segment_verifies() {
     let key = key();
     let seg = bound_segment(&key, "s1", "req-1", 0, 1, "only segment");
-    let segments = vec![Segment { index: 0, content: &seg }];
+    let segments = vec![Segment {
+        index: 0,
+        content: &seg,
+    }];
     assert_eq!(
         verify_segments_v2_bound(&key, &scope("s1"), "req-1", &segments),
         Ok(SegmentedVerification::Valid)
@@ -187,7 +199,10 @@ fn v2_bound_content_tampering_fails() {
     // Tamper with the body text after the marker was minted.
     let tampered = seg.replace("sensitive", "modified");
 
-    let segments = vec![Segment { index: 0, content: &tampered }];
+    let segments = vec![Segment {
+        index: 0,
+        content: &tampered,
+    }];
     assert_eq!(
         verify_segments_v2_bound(&key, &scope("s1"), "req-1", &segments),
         Ok(SegmentedVerification::ContentMismatch { index: 0 })
@@ -198,7 +213,10 @@ fn v2_bound_content_tampering_fails() {
 fn v2_bound_wrong_scope_fails() {
     let key = key();
     let seg = bound_segment(&key, "s1", "req-1", 0, 1, "segment body");
-    let segments = vec![Segment { index: 0, content: &seg }];
+    let segments = vec![Segment {
+        index: 0,
+        content: &seg,
+    }];
     assert_eq!(
         verify_segments_v2_bound(&key, &scope("s2"), "req-1", &segments),
         Ok(SegmentedVerification::ContentMismatch { index: 0 })
@@ -211,7 +229,10 @@ fn v2_bound_wrong_key_fails() {
     let mut other_key = key;
     other_key[0] ^= 0xff;
     let seg = bound_segment(&key, "s1", "req-1", 0, 1, "segment body");
-    let segments = vec![Segment { index: 0, content: &seg }];
+    let segments = vec![Segment {
+        index: 0,
+        content: &seg,
+    }];
     assert_eq!(
         verify_segments_v2_bound(&other_key, &scope("s1"), "req-1", &segments),
         Ok(SegmentedVerification::ContentMismatch { index: 0 })
@@ -226,8 +247,14 @@ fn v2_bound_reordered_segments_fail() {
 
     // Provide segments out of order.
     let segments = vec![
-        Segment { index: 1, content: &seg1 },
-        Segment { index: 0, content: &seg0 },
+        Segment {
+            index: 1,
+            content: &seg1,
+        },
+        Segment {
+            index: 0,
+            content: &seg0,
+        },
     ];
     assert_eq!(
         verify_segments_v2_bound(&key, &scope("s1"), "req-1", &segments),
@@ -253,7 +280,10 @@ fn v2_bound_too_many_segments_fails() {
     let key = key();
     let seg = bound_segment(&key, "s1", "req-1", 0, 1, "x");
     let segments: Vec<Segment<'_>> = (0..MAX_SEGMENTS + 1)
-        .map(|index| Segment { index, content: &seg })
+        .map(|index| Segment {
+            index,
+            content: &seg,
+        })
         .collect();
     assert_eq!(
         verify_segments_v2_bound(&key, &scope("s1"), "req-1", &segments),
@@ -265,7 +295,10 @@ fn v2_bound_too_many_segments_fails() {
 fn v2_bound_content_too_large_fails() {
     let key = key();
     let large_content = "x".repeat(MAX_SEGMENT_CONTENT_BYTES + 1);
-    let segments = vec![Segment { index: 0, content: &large_content }];
+    let segments = vec![Segment {
+        index: 0,
+        content: &large_content,
+    }];
     assert_eq!(
         verify_segments_v2_bound(&key, &scope("s1"), "req-1", &segments),
         Ok(SegmentedVerification::ContentTooLarge { index: 0 })
@@ -275,7 +308,10 @@ fn v2_bound_content_too_large_fails() {
 #[test]
 fn v2_bound_short_key_is_rejected() {
     let key = key();
-    let segments = vec![Segment { index: 0, content: "text" }];
+    let segments = vec![Segment {
+        index: 0,
+        content: "text",
+    }];
     assert_eq!(
         verify_segments_v2_bound(&key[..8], &scope("s1"), "req-1", &segments),
         Err(CanaryError::KeyTooShort)
@@ -285,7 +321,10 @@ fn v2_bound_short_key_is_rejected() {
 #[test]
 fn v2_bound_segment_without_marker_is_missing() {
     let key = key();
-    let segments = vec![Segment { index: 0, content: "no marker here" }];
+    let segments = vec![Segment {
+        index: 0,
+        content: "no marker here",
+    }];
     assert_eq!(
         verify_segments_v2_bound(&key, &scope("s1"), "req-1", &segments),
         Ok(SegmentedVerification::Missing)
@@ -300,7 +339,10 @@ fn v2_bound_legacy_marker_does_not_satisfy() {
         Err(error) => panic!("unexpected error: {error}"),
     };
     let content = format!("body\n{v1_marker}");
-    let segments = vec![Segment { index: 0, content: &content }];
+    let segments = vec![Segment {
+        index: 0,
+        content: &content,
+    }];
     // The partition-based verifier looks for v2 markers specifically.
     // A v1 marker is not a v2 marker, so this is Missing.
     assert_eq!(
@@ -313,7 +355,10 @@ fn v2_bound_legacy_marker_does_not_satisfy() {
 fn v2_bound_wrong_request_id_fails() {
     let key = key();
     let seg = bound_segment(&key, "s1", "req-1", 0, 1, "segment body");
-    let segments = vec![Segment { index: 0, content: &seg }];
+    let segments = vec![Segment {
+        index: 0,
+        content: &seg,
+    }];
     assert_eq!(
         verify_segments_v2_bound(&key, &scope("s1"), "req-2", &segments),
         Ok(SegmentedVerification::WrongRequest { index: 0 })
@@ -329,7 +374,10 @@ fn v2_bound_wrong_total_fails() {
         Err(error) => panic!("unexpected error: {error}"),
     };
     let content = format!("body\n{marker}");
-    let segments = vec![Segment { index: 0, content: &content }];
+    let segments = vec![Segment {
+        index: 0,
+        content: &content,
+    }];
     assert_eq!(
         verify_segments_v2_bound(&key, &scope("s1"), "req-1", &segments),
         Ok(SegmentedVerification::WrongTotal { index: 0 })
@@ -341,7 +389,16 @@ fn v2_bound_large_segment_count_verifies() {
     let key = key();
     let total = 64;
     let owned: Vec<String> = (0..total)
-        .map(|index| bound_segment(&key, "s1", "req-big", index, total, &format!("segment {index} body")))
+        .map(|index| {
+            bound_segment(
+                &key,
+                "s1",
+                "req-big",
+                index,
+                total,
+                &format!("segment {index} body"),
+            )
+        })
         .collect();
     let segments: Vec<Segment<'_>> = owned
         .iter()
@@ -371,7 +428,10 @@ fn v2_bound_marker_in_middle_of_content_verifies() {
     // This test documents that the stripped content must exactly match what
     // was minted. The caller must append (not prepend) the marker, or mint
     // over the exact final text minus the marker.
-    let segments = vec![Segment { index: 0, content: &content }];
+    let segments = vec![Segment {
+        index: 0,
+        content: &content,
+    }];
     assert_eq!(
         verify_segments_v2_bound(&key, &scope("s1"), "req-1", &segments),
         Ok(SegmentedVerification::ContentMismatch { index: 0 })

@@ -1,9 +1,9 @@
 #![no_main]
 
 use do_context_shield_core::canary::MIN_KEY_BYTES;
+use do_context_shield_core::canary_v2::Segment;
 use do_context_shield_core::canary_v2::verify_canary_v2;
 use do_context_shield_core::canary_v2_bound::verify_segments_v2_bound;
-use do_context_shield_core::canary_v2::Segment;
 use do_context_shield_plugin_api::ScopeId;
 use libfuzzer_sys::fuzz_target;
 

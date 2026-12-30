@@ -28,8 +28,8 @@ const DOMAIN_V2_BOUND: &[u8] = b"do-context-shield-canary-v2-bound\0";
 
 /// Mint a content-bound v2 segmented canary token for one segment.
 ///
-/// In addition to the v2 bindings (scope, request_id, segment_index,
-/// total_segments), the tag also binds a SHA-256 hash of the segment's
+/// In addition to the v2 bindings (scope, `request_id`, `segment_index`,
+/// `total_segments`), the tag also binds a SHA-256 hash of the segment's
 /// sanitized `content`. The `content` passed here must be the segment text
 /// *without* the marker — the caller appends the returned marker afterward.
 /// Tampering with the content invalidates the tag.
