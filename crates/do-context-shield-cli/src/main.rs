@@ -286,6 +286,7 @@ fn run_mcp(args: McpArgs, config: &config::Config) -> Result<(), Box<dyn std::er
         vault: resolved.vault,
         vault_process: resolved.vault_process,
         vault_ttl_seconds: resolved.vault_ttl_seconds,
+        vault_compact: resolved.vault_compact,
         detector: resolved.detector,
         model_dir: resolved.model_dir,
         model_max_tokens: resolved.model_max_tokens,

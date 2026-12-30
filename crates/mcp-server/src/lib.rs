@@ -235,6 +235,9 @@ pub struct ServerConfig {
     /// resolving. Only valid with the memory vault; `None` keeps mappings for
     /// the server's lifetime.
     pub vault_ttl_seconds: Option<u64>,
+    /// Mint compact restoration tokens for new mappings instead of the legacy
+    /// kind-tagged format. Both formats keep resolving.
+    pub vault_compact: bool,
     /// MCP tools to expose. Defaults to [`ToolSet::model_facing`]: `restore`
     /// and `forget` stay off the model-facing surface unless opted in.
     pub tools: ToolSet,
@@ -270,6 +273,7 @@ impl Default for ServerConfig {
             transformer_process: None,
             process_timeout_ms: DEFAULT_TIMEOUT_MS,
             vault_ttl_seconds: None,
+            vault_compact: false,
             tools: ToolSet::model_facing(),
             context: ProcessingContext::default(),
         }

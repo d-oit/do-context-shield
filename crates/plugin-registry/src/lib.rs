@@ -156,7 +156,8 @@ pub fn vault(name: &str) -> Result<Box<dyn Vault>, RegistryError> {
 /// consumer builds the same implementation. With a key file the vault state is
 /// encrypted at rest; with a TTL a stored mapping stops resolving once it is
 /// older than the lifetime (see [`JsonVault::with_ttl`] for the exact
-/// semantics).
+/// semantics). With `compact` the vault mints compact tokens for new mappings
+/// while both formats keep resolving (see [`JsonVault::with_compact`]).
 ///
 /// # Errors
 ///
@@ -166,12 +167,22 @@ pub fn json_vault(
     path: &Path,
     key_file: Option<&Path>,
     ttl: Option<Duration>,
+    compact: bool,
 ) -> Result<Box<dyn Vault>, VaultError> {
-    let vault = JsonVault::open_with_key_file(path, key_file)?;
+    let vault = JsonVault::open_with_key_file(path, key_file)?.with_compact(compact);
     Ok(match ttl {
         Some(ttl) => Box::new(vault.with_ttl(ttl)),
         None => Box::new(vault),
     })
+}
+
+/// Construct the in-process memory vault.
+///
+/// With `compact` the vault mints compact tokens for new mappings while both
+/// formats keep resolving (see [`MemoryVault::with_compact`]).
+#[must_use]
+pub fn memory_vault(compact: bool) -> Box<dyn Vault> {
+    Box::new(MemoryVault::with_compact(compact))
 }
 
 /// Construct a matrix policy with configuration.
@@ -246,7 +257,7 @@ mod tests {
             Err(error) => panic!("cannot create a temp directory: {error}"),
         };
         let path = dir.path().join("vault.json");
-        let mut vault = match json_vault(&path, None, None) {
+        let mut vault = match json_vault(&path, None, None, false) {
             Ok(vault) => vault,
             Err(error) => panic!("json vault must construct: {error}"),
         };
@@ -264,6 +275,44 @@ mod tests {
             Some("alice@example.com".to_owned())
         );
         assert!(path.exists(), "the JSON vault must create its file");
+    }
+
+    #[test]
+    fn json_vault_honors_the_compact_token_selection() {
+        let dir = match tempfile::tempdir() {
+            Ok(dir) => dir,
+            Err(error) => panic!("cannot create a temp directory: {error}"),
+        };
+        let scope = do_context_shield_plugin_api::ScopeId("compact-scope".to_owned());
+
+        let mut compact = match json_vault(&dir.path().join("compact.json"), None, None, true) {
+            Ok(vault) => vault,
+            Err(error) => panic!("json vault must construct: {error}"),
+        };
+        let mapping = match compact.get_or_insert(&scope, "email", "alice@example.com") {
+            Ok(mapping) => mapping,
+            Err(error) => panic!("insert failed: {error}"),
+        };
+        assert!(
+            do_context_shield_plugin_api::is_compact_placeholder_token(&mapping.token),
+            "{}",
+            mapping.token
+        );
+        assert_eq!(mapping.token.len(), 31);
+
+        let mut legacy = match json_vault(&dir.path().join("legacy.json"), None, None, false) {
+            Ok(vault) => vault,
+            Err(error) => panic!("json vault must construct: {error}"),
+        };
+        let mapping = match legacy.get_or_insert(&scope, "email", "alice@example.com") {
+            Ok(mapping) => mapping,
+            Err(error) => panic!("insert failed: {error}"),
+        };
+        assert!(
+            do_context_shield_plugin_api::is_minted_placeholder_token(&mapping.token),
+            "{}",
+            mapping.token
+        );
     }
 
     #[test]

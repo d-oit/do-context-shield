@@ -54,6 +54,23 @@ pub(crate) struct Number {
     pub(crate) source: Source,
 }
 
+/// A setting with a built-in boolean default.
+#[derive(Debug, Serialize)]
+pub(crate) struct Flag {
+    pub(crate) value: bool,
+    pub(crate) source: Source,
+}
+
+/// The process-command presences of one selection, grouped so the report
+/// builder stays within the function-length ceiling.
+struct Stages {
+    detector: Presence,
+    policy: Presence,
+    transformer: Presence,
+    judge: Presence,
+    vault: Presence,
+}
+
 /// A presence-only setting: a path, a command line, a key file, or a
 /// free-form value whose text is never reported.
 #[derive(Debug, Serialize)]
@@ -84,6 +101,7 @@ pub(crate) struct Explained {
     pub(crate) audit_file: Presence,
     pub(crate) vault_key_file: Presence,
     pub(crate) vault_ttl_seconds: MaybeNumber,
+    pub(crate) vault_compact: Flag,
     pub(crate) model_dir: Presence,
     pub(crate) detector_process: Presence,
     pub(crate) policy_process: Presence,
@@ -111,6 +129,7 @@ pub(crate) fn explain(
         VaultKind::Json => "json",
         VaultKind::Memory => "memory",
     };
+    let stages = process_stages(cli, config);
     Ok(Explained {
         detector: named(
             &resolved.detector,
@@ -164,36 +183,24 @@ pub(crate) fn explain(
             env.vault_ttl_seconds,
             config.vault.vault_ttl_seconds.is_some(),
         ),
+        vault_compact: Flag {
+            value: resolved.vault_compact,
+            source: with_default(
+                cli.vault.compact().is_some(),
+                env.vault_compact,
+                config.vault.vault_compact.is_some(),
+            ),
+        },
         model_dir: presence(
             cli.detector.model_dir.is_some(),
             false,
             config.plugins.model_dir.is_some(),
         ),
-        detector_process: process_presence(
-            cli.process.detector_program.is_some(),
-            config.process_plugins.detector.as_ref(),
-            config,
-        ),
-        policy_process: process_presence(
-            cli.process.policy_program.is_some(),
-            config.process_plugins.policy.as_ref(),
-            config,
-        ),
-        transformer_process: process_presence(
-            cli.process.transformer_program.is_some(),
-            config.process_plugins.transformer.as_ref(),
-            config,
-        ),
-        judge_process: process_presence(
-            cli.process.judge_program.is_some(),
-            config.process_plugins.judge.as_ref(),
-            config,
-        ),
-        vault_process: process_presence(
-            cli.process.vault_program.is_some(),
-            config.process_plugins.vault.as_ref(),
-            config,
-        ),
+        detector_process: stages.detector,
+        policy_process: stages.policy,
+        transformer_process: stages.transformer,
+        judge_process: stages.judge,
+        vault_process: stages.vault,
         context: context(cli, config, &resolved),
         process_timeout_ms: number(
             resolved.process_timeout_ms,
@@ -243,6 +250,37 @@ fn context(cli: &CliSelection, config: &Config, resolved: &super::Resolved) -> C
             cli.context.purpose.is_some(),
             env.purpose,
             trusted && config.context.purpose.is_some(),
+        ),
+    }
+}
+
+/// Every process-command presence for one selection.
+fn process_stages(cli: &CliSelection, config: &Config) -> Stages {
+    Stages {
+        detector: process_presence(
+            cli.process.detector_program.is_some(),
+            config.process_plugins.detector.as_ref(),
+            config,
+        ),
+        policy: process_presence(
+            cli.process.policy_program.is_some(),
+            config.process_plugins.policy.as_ref(),
+            config,
+        ),
+        transformer: process_presence(
+            cli.process.transformer_program.is_some(),
+            config.process_plugins.transformer.as_ref(),
+            config,
+        ),
+        judge: process_presence(
+            cli.process.judge_program.is_some(),
+            config.process_plugins.judge.as_ref(),
+            config,
+        ),
+        vault: process_presence(
+            cli.process.vault_program.is_some(),
+            config.process_plugins.vault.as_ref(),
+            config,
         ),
     }
 }

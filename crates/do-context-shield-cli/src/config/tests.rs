@@ -220,3 +220,43 @@ fn context_trust_follows_the_config_source() -> Result<(), Box<dyn std::error::E
     assert_eq!(resolve(&cli, &config).recipient, "trusted");
     Ok(())
 }
+
+#[test]
+fn vault_compact_parses_from_the_file() -> Result<(), Box<dyn std::error::Error>> {
+    let config: Config = toml::from_str("[vault]\nvault_compact = true\n")?;
+    assert_eq!(config.vault.vault_compact, Some(true));
+    assert!(validate(&config).is_ok());
+    Ok(())
+}
+
+#[test]
+fn vault_compact_defaults_to_the_legacy_format() {
+    let config = Config::default();
+    let resolved = resolve(&CliSelection::default(), &config);
+    assert!(!resolved.vault_compact);
+}
+
+#[test]
+fn vault_compact_precedence_is_cli_over_file() {
+    let mut config = Config::default();
+    config.vault.vault_compact = Some(true);
+
+    let enabled = CliSelection {
+        vault: crate::cli::VaultSelection {
+            vault_compact: true,
+            ..crate::cli::VaultSelection::default()
+        },
+        ..CliSelection::default()
+    };
+    assert!(resolve(&enabled, &config).vault_compact);
+
+    // The negative flag is what lets a command line override an opt-in file.
+    let disabled = CliSelection {
+        vault: crate::cli::VaultSelection {
+            no_vault_compact: true,
+            ..crate::cli::VaultSelection::default()
+        },
+        ..CliSelection::default()
+    };
+    assert!(!resolve(&disabled, &config).vault_compact);
+}
