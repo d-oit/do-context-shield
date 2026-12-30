@@ -47,7 +47,14 @@ pub fn canary_token_v2_bound(
     total_segments: usize,
     content: &str,
 ) -> Result<String, CanaryError> {
-    let mac = mac_for_v2_bound(key, scope, request_id, segment_index, total_segments, content)?;
+    let mac = mac_for_v2_bound(
+        key,
+        scope,
+        request_id,
+        segment_index,
+        total_segments,
+        content,
+    )?;
     Ok(hex(&mac.finalize().into_bytes()))
 }
 
@@ -67,8 +74,14 @@ pub fn canary_marker_v2_bound(
     total_segments: usize,
     content: &str,
 ) -> Result<String, CanaryError> {
-    let token =
-        canary_token_v2_bound(key, scope, request_id, segment_index, total_segments, content)?;
+    let token = canary_token_v2_bound(
+        key,
+        scope,
+        request_id,
+        segment_index,
+        total_segments,
+        content,
+    )?;
     Ok(format!(
         "{MARKER_PREFIX_V2}{request_id}:{segment_index}:{total_segments}:{token}{MARKER_SUFFIX}"
     ))

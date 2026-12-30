@@ -146,8 +146,8 @@ fn v2_bound_token_differs_from_unbound() {
     let key = key();
     let bound = canary_token_v2_bound(&key, &scope("s1"), "req-1", 0, 3, "hello")
         .unwrap_or_else(|e| panic!("{e}"));
-    let unbound = canary_token_v2(&key, &scope("s1"), "req-1", 0, 3)
-        .unwrap_or_else(|e| panic!("{e}"));
+    let unbound =
+        canary_token_v2(&key, &scope("s1"), "req-1", 0, 3).unwrap_or_else(|e| panic!("{e}"));
     assert_ne!(bound, unbound, "bound and unbound use different domains");
 }
 
@@ -279,7 +279,7 @@ fn v2_bound_empty_segments_list_is_missing() {
 fn v2_bound_too_many_segments_fails() {
     let key = key();
     let seg = bound_segment(&key, "s1", "req-1", 0, 1, "x");
-    let segments: Vec<Segment<'_>> = (0..MAX_SEGMENTS + 1)
+    let segments: Vec<Segment<'_>> = (0..=MAX_SEGMENTS)
         .map(|index| Segment {
             index,
             content: &seg,
