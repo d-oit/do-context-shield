@@ -388,6 +388,7 @@ fn scrub_judge(error: JudgeError, sensitive: &[&str]) -> JudgeError {
 mod audit;
 pub mod canary;
 pub mod canary_v2;
+pub mod canary_v2_bound;
 mod plan;
 mod simulation;
 pub use simulation::{ExplainedEntity, PolicyPlanner};
