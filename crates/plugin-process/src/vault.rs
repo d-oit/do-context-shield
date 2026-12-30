@@ -7,6 +7,15 @@
 //! `{"mapping":{"kind","original","token"}}` (or `{"mapping":null}`), and
 //! `{"deleted":true}`.
 //!
+//! Insert requests may carry an optional `"token_format":"compact"` field
+//! (opt-in via [`ProcessVault::with_compact`]) asking the child to mint
+//! compact tokens (`__DO_PRIVATE_<16_HEX>__`) instead of the legacy
+//! kind-tagged format. The field is omitted entirely by default, so existing
+//! children see unchanged requests. The child owns token policy: a child that
+//! honors the field mints compact tokens, a child that ignores it keeps its
+//! usual format, and the host verifies the placeholder shape plus the resolve
+//! round-trip identically for both families.
+//!
 //! The child owns the mapping store: `ProcessVault` keeps only the command line
 //! and starts one child per operation, so stability across calls is whatever
 //! that store provides. A stateless child re-issues tokens per call.
@@ -46,6 +55,13 @@ pub struct ProcessVault {
     /// for children that implement the batch method; every result is then
     /// validated against its request (see [`crate::vault_batch`]).
     batch_insert: bool,
+    /// Whether insert requests ask the child for the compact token family
+    /// (`"token_format":"compact"`). Default `false`: the field is omitted
+    /// entirely, so existing children see byte-identical requests. The child
+    /// owns token policy, so a child that ignores the field keeps minting its
+    /// usual format and remains fully supported. Opt in with
+    /// [`ProcessVault::with_compact`].
+    compact: bool,
 }
 
 impl ProcessVault {
@@ -56,6 +72,7 @@ impl ProcessVault {
             config,
             worker: Mutex::new(None),
             batch_insert: false,
+            compact: false,
         }
     }
 
@@ -63,6 +80,19 @@ impl ProcessVault {
     #[must_use]
     pub fn with_batch_insert(mut self, batch_insert: bool) -> Self {
         self.batch_insert = batch_insert;
+        self
+    }
+
+    /// Set whether insert requests ask the child to mint compact tokens
+    /// (`__DO_PRIVATE_<16_HEX>__`) via the optional `"token_format":"compact"`
+    /// request field, mirroring the local vaults' opt-in compact minting.
+    /// Default `false`: the field is omitted and the child keeps its usual
+    /// token family. The request is a negotiation hint, not a guarantee — the
+    /// child owns token policy, and the host's shape and resolve round-trip
+    /// verification accepts both families either way.
+    #[must_use]
+    pub fn with_compact(mut self, compact: bool) -> Self {
+        self.compact = compact;
         self
     }
 
@@ -210,6 +240,7 @@ impl Vault for ProcessVault {
             scope: &scope.0,
             kind,
             original,
+            token_format: self.compact.then_some("compact"),
         };
         let response: GetOrInsertResponse = self.request(&request)?;
         if !is_placeholder_token(&response.token) {
@@ -264,6 +295,7 @@ impl Vault for ProcessVault {
                 .iter()
                 .map(|(kind, original)| BatchInsertItem { kind, original })
                 .collect(),
+            token_format: self.compact.then_some("compact"),
         };
         let response: BatchInsertResponse = self.request(&request)?;
         validate_batch_results(&scope.0, items, response).map_err(VaultError::Message)
@@ -325,6 +357,10 @@ struct GetOrInsertRequest<'a> {
     scope: &'a str,
     kind: &'a str,
     original: &'a str,
+    /// Optional token family request; omitted unless compact minting is
+    /// requested, so existing children see unchanged requests.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    token_format: Option<&'static str>,
 }
 
 /// Response read as one JSON line from the child's stdout.

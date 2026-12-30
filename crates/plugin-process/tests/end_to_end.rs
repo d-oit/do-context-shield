@@ -67,3 +67,39 @@ fn restore_is_limited_to_the_vault_scope() {
     };
     assert_eq!(untouched, result.text);
 }
+
+#[test]
+fn compact_tokens_sanitize_and_restore_across_process_plugins() {
+    // Parity with the local compact vaults: the pipeline emits the 31-char
+    // compact token and restores it through the same process vault.
+    let mut pipeline = PrivacyPipeline::new(
+        Box::new(ProcessDetector::new(ProcessConfig::with_command(command(
+            "detect-ok",
+        )))),
+        Box::new(ProcessPolicy::new(ProcessConfig::with_command(command(
+            "plan-ok",
+        )))),
+        Box::new(ProcessTransformer::new(ProcessConfig::with_command(
+            command("transform-compact"),
+        ))),
+        Box::new(
+            ProcessVault::new(ProcessConfig::with_command(command("vault-compact")))
+                .with_compact(true),
+        ),
+    );
+    let result = match pipeline.sanitize(
+        &scope("s1"),
+        "alice@example.com",
+        &ProcessingContext::default(),
+    ) {
+        Ok(result) => result,
+        Err(error) => panic!("sanitize failed: {error}"),
+    };
+    assert_eq!(result.text, "__DO_PRIVATE_0123456789ABCDEF__");
+    assert_eq!(result.text.len(), 31);
+    let restored = match pipeline.restore(&scope("s1"), &result.text) {
+        Ok(restored) => restored,
+        Err(error) => panic!("restore failed: {error}"),
+    };
+    assert_eq!(restored, "alice@example.com");
+}

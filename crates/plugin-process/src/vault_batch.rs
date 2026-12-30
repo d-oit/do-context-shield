@@ -12,6 +12,10 @@
 //! {"method":"vault_get_or_insert_many","scope":"s1","requests":[{"kind":"email","original":"a@b.c"}]}
 //! {"results":[{"kind":"email","original":"a@b.c","token":"__DO_PRIVATE_...__"}]}
 //! ```
+//!
+//! The request may carry an optional `"token_format":"compact"` field asking
+//! the child to mint compact tokens; it is omitted unless compact minting was
+//! requested, so existing children see unchanged requests.
 
 use do_context_shield_plugin_api::{Mapping, is_placeholder_token};
 use serde::{Deserialize, Serialize};
@@ -29,6 +33,10 @@ pub(crate) struct BatchInsertRequest<'a> {
     pub(crate) method: &'static str,
     pub(crate) scope: &'a str,
     pub(crate) requests: Vec<BatchInsertItem<'a>>,
+    /// Optional token family request; omitted unless compact minting is
+    /// requested, so existing children see unchanged requests.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) token_format: Option<&'static str>,
 }
 
 /// One insertion result as reported by the child, before validation.
