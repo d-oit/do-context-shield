@@ -154,3 +154,47 @@ fn compact_scope_isolation() {
     // Same value in a different scope must not resolve.
     assert_eq!(resolved(&vault, &scope_b, &mapping_a.token), None);
 }
+
+#[test]
+fn compact_collision_retries_with_fresh_entropy() {
+    let path = temp_path();
+    let mut vault = open(&path).with_compact(true);
+    let session = scope("compact-collision-retry");
+    let existing = stored(&mut vault, &session, "email", "alice@example.com");
+
+    let colliding = existing.token.clone();
+    let fresh = do_context_shield_plugin_api::compact_placeholder_from_entropy(0xDEAD_BEEF);
+    let mut candidates = vec![colliding, fresh.clone()].into_iter();
+    let minted = match vault.mint_compact_unique_locked(&session, || {
+        candidates
+            .next()
+            .ok_or_else(|| VaultError::Message("test entropy exhausted".to_owned()))
+    }) {
+        Ok(token) => token,
+        Err(error) => panic!("unexpected error: {error}"),
+    };
+    assert_eq!(
+        minted, fresh,
+        "retry must return the non-colliding candidate"
+    );
+}
+
+#[test]
+fn compact_collision_retry_limit_is_bounded() {
+    let path = temp_path();
+    let mut vault = open(&path).with_compact(true);
+    let session = scope("compact-collision-limit");
+    let existing = stored(&mut vault, &session, "email", "alice@example.com");
+
+    let colliding = existing.token.clone();
+    let result = vault.mint_compact_unique_locked(&session, || Ok(colliding.clone()));
+    match result {
+        Err(VaultError::Message(message)) => {
+            assert!(
+                message.contains("collision retry limit"),
+                "unexpected error: {message}"
+            );
+        }
+        other => panic!("expected collision limit error, got {other:?}"),
+    }
+}

@@ -106,27 +106,38 @@ impl JsonVault {
     /// The caller must hold the exclusive [`Lock`] and have already reloaded.
     fn mint_token_locked(&mut self, scope: &ScopeId, kind: &str) -> Result<String, VaultError> {
         if self.compact {
-            let mut attempts = 0;
-            loop {
-                let candidate = mint_compact_placeholder()?;
-                let collision = self.state.mappings.iter().any(|record| {
-                    record.scope == scope.0
-                        && record.mapping.token == candidate
-                        && !self.expired(record)
-                });
-                if !collision {
-                    return Ok(candidate);
-                }
-                attempts += 1;
-                if attempts >= 8 {
-                    return Err(VaultError::Message(
-                        "compact token collision retry limit reached".to_owned(),
-                    ));
-                }
-            }
+            return self.mint_compact_unique_locked(scope, mint_compact_placeholder);
         }
         let next = self.next_counter(scope, kind)?;
         mint_placeholder(kind, next)
+    }
+
+    /// Mint a compact token that does not collide with any live mapping in
+    /// `scope`. The `mint` closure supplies each candidate; the retry loop is
+    /// bounded so a broken entropy source fails the insert instead of spinning
+    /// forever. Tests inject a deterministic `mint` to force collisions.
+    ///
+    /// The caller must hold the exclusive [`Lock`] and have already reloaded.
+    pub(crate) fn mint_compact_unique_locked(
+        &self,
+        scope: &ScopeId,
+        mut mint: impl FnMut() -> Result<String, VaultError>,
+    ) -> Result<String, VaultError> {
+        const RETRY_LIMIT: usize = 8;
+        for _ in 0..RETRY_LIMIT {
+            let candidate = mint()?;
+            let collision = self.state.mappings.iter().any(|record| {
+                record.scope == scope.0
+                    && record.mapping.token == candidate
+                    && !self.expired(record)
+            });
+            if !collision {
+                return Ok(candidate);
+            }
+        }
+        Err(VaultError::Message(
+            "compact token collision retry limit reached".to_owned(),
+        ))
     }
 }
 

@@ -279,12 +279,154 @@ fn process_overhead(c: &mut Criterion) {
 #[cfg(not(unix))]
 fn process_overhead(_c: &mut Criterion) {}
 
+/// Measure the character cost of legacy vs compact tokens across kind lengths,
+/// and benchmark vault operations under both formats. The issue #324
+/// acceptance criterion asks for measured token characters rather than an
+/// assumed percentage improvement.
+fn compact_token_sizes(c: &mut Criterion) {
+    use do_context_shield_plugin_api::{compact_placeholder_from_entropy, mint_placeholder};
+
+    print_header("compact-token-sizes", &[]);
+
+    // Character-cost table: kind lengths from short (email) to long
+    // (document_reference) and beyond, at counter 1 and counter 1000.
+    let kinds = [
+        "email",
+        "full_name",
+        "phone_number",
+        "document_reference",
+        "international_billing_address",
+    ];
+    eprintln!("\n=== Token character counts (legacy vs compact) ===");
+    eprintln!(
+        "{:<32} {:>10} {:>12} {:>8} {:>10}",
+        "kind", "legacy_c1", "legacy_c1000", "compact", "saving_c1"
+    );
+    for kind in &kinds {
+        let legacy_c1 = match mint_placeholder(kind, 1) {
+            Ok(token) => token.len(),
+            Err(error) => panic!("mint failed: {error}"),
+        };
+        let legacy_c1000 = match mint_placeholder(kind, 1000) {
+            Ok(token) => token.len(),
+            Err(error) => panic!("mint failed: {error}"),
+        };
+        let compact = compact_placeholder_from_entropy(0xDEAD_BEEF).len();
+        eprintln!(
+            "{kind:<32} {legacy_c1:>10} {legacy_c1000:>12} {compact:>8} {:>10}",
+            legacy_c1 - compact
+        );
+    }
+
+    // Simulate a representative conversation with repeated multiword
+    // pseudonyms and measure total placeholder characters in each family.
+    let repeats = 50usize;
+    let conversation_kinds = ["document_reference", "full_name", "email"];
+    let mut legacy_total = 0usize;
+    let mut compact_total = 0usize;
+    for (index, kind) in conversation_kinds.iter().cycle().take(repeats).enumerate() {
+        let counter = u64::try_from(index + 1).unwrap_or(u64::MAX);
+        let legacy = match mint_placeholder(kind, counter) {
+            Ok(token) => token,
+            Err(error) => panic!("mint failed: {error}"),
+        };
+        let compact = compact_placeholder_from_entropy(u64::try_from(index).unwrap_or(u64::MAX));
+        legacy_total += legacy.len();
+        compact_total += compact.len();
+    }
+    eprintln!("\n=== Representative conversation ({repeats} repeated multiword pseudonyms) ===");
+    eprintln!("legacy total:  {legacy_total} chars");
+    eprintln!("compact total: {compact_total} chars");
+    eprintln!(
+        "saved:         {} chars ({:.1}%)",
+        legacy_total - compact_total,
+        100.0 * (legacy_total - compact_total) as f64 / legacy_total as f64
+    );
+
+    // Criterion benchmarks: vault operations under each format.
+    let scope = ScopeId("compact-bench".to_owned());
+    let mut group = c.benchmark_group("compact-vault");
+
+    let mut legacy_vault = MemoryVault::default();
+    let mut compact_vault = MemoryVault::with_compact(true);
+
+    group.bench_function("get_or_insert/legacy", |b| {
+        b.iter(|| {
+            match legacy_vault.get_or_insert(
+                &scope,
+                black_box("document_reference"),
+                black_box("doc-ref-12345"),
+            ) {
+                Ok(mapping) => black_box(mapping),
+                Err(error) => panic!("benchmark failed: {error}"),
+            }
+        });
+    });
+    group.bench_function("get_or_insert/compact", |b| {
+        b.iter(|| {
+            match compact_vault.get_or_insert(
+                &scope,
+                black_box("document_reference"),
+                black_box("doc-ref-12345"),
+            ) {
+                Ok(mapping) => black_box(mapping),
+                Err(error) => panic!("benchmark failed: {error}"),
+            }
+        });
+    });
+
+    // Resolve benchmarks need a pre-minted token per format.
+    let legacy_mapping = match MemoryVault::default().get_or_insert(&scope, "email", "a@b.c") {
+        Ok(mapping) => mapping,
+        Err(error) => panic!("setup failed: {error}"),
+    };
+    let compact_mapping =
+        match MemoryVault::with_compact(true).get_or_insert(&scope, "email", "a@b.c") {
+            Ok(mapping) => mapping,
+            Err(error) => panic!("setup failed: {error}"),
+        };
+    let legacy_resolve_vault = {
+        let mut vault = MemoryVault::default();
+        match vault.get_or_insert(&scope, "email", "a@b.c") {
+            Ok(_) => vault,
+            Err(error) => panic!("setup failed: {error}"),
+        }
+    };
+    let compact_resolve_vault = {
+        let mut vault = MemoryVault::with_compact(true);
+        match vault.get_or_insert(&scope, "email", "a@b.c") {
+            Ok(_) => vault,
+            Err(error) => panic!("setup failed: {error}"),
+        }
+    };
+
+    group.bench_function("resolve/legacy", |b| {
+        b.iter(
+            || match legacy_resolve_vault.resolve(&scope, black_box(&legacy_mapping.token)) {
+                Ok(mapping) => black_box(mapping),
+                Err(error) => panic!("benchmark failed: {error}"),
+            },
+        );
+    });
+    group.bench_function("resolve/compact", |b| {
+        b.iter(
+            || match compact_resolve_vault.resolve(&scope, black_box(&compact_mapping.token)) {
+                Ok(mapping) => black_box(mapping),
+                Err(error) => panic!("benchmark failed: {error}"),
+            },
+        );
+    });
+
+    group.finish();
+}
+
 criterion_group!(
     benches,
     regex_and_hybrid,
     span_resolution,
     policy_planning,
     transformation_and_vault,
-    process_overhead
+    process_overhead,
+    compact_token_sizes
 );
 criterion_main!(benches);

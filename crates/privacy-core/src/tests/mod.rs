@@ -16,6 +16,7 @@ mod audit;
 mod batch;
 mod canary_v2;
 mod canary_v2_bound;
+mod compact;
 mod errors;
 mod flow;
 mod judge;

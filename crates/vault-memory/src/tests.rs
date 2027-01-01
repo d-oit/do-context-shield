@@ -294,6 +294,52 @@ fn compact_ttl_expires_mappings() {
 }
 
 #[test]
+fn compact_collision_retries_with_fresh_entropy() {
+    // A deterministic minter that collides on the first candidate, then
+    // succeeds: the retry loop must ask for a fresh candidate and accept it.
+    let mut vault = MemoryVault::with_compact(true);
+    let session = scope("s");
+    let existing = stored(&mut vault, &session, "email", "alice@example.com");
+
+    let colliding = existing.token.clone();
+    let fresh = do_context_shield_plugin_api::compact_placeholder_from_entropy(0xDEAD_BEEF);
+    let mut candidates = vec![colliding, fresh.clone()].into_iter();
+    let minted = match vault.mint_compact_unique(|| {
+        candidates
+            .next()
+            .ok_or_else(|| VaultError::Message("test entropy exhausted".to_owned()))
+    }) {
+        Ok(token) => token,
+        Err(error) => panic!("unexpected error: {error}"),
+    };
+    assert_eq!(
+        minted, fresh,
+        "retry must return the non-colliding candidate"
+    );
+}
+
+#[test]
+fn compact_collision_retry_limit_is_bounded() {
+    // A minter that always collides must hit the retry limit instead of
+    // looping forever.
+    let mut vault = MemoryVault::with_compact(true);
+    let session = scope("s");
+    let existing = stored(&mut vault, &session, "email", "alice@example.com");
+
+    let colliding = existing.token.clone();
+    let result = vault.mint_compact_unique(|| Ok(colliding.clone()));
+    match result {
+        Err(VaultError::Message(message)) => {
+            assert!(
+                message.contains("collision retry limit"),
+                "unexpected error: {message}"
+            );
+        }
+        other => panic!("expected collision limit error, got {other:?}"),
+    }
+}
+
+#[test]
 fn batch_supports_transactions() {
     let vault = MemoryVault::default();
     assert!(vault.supports_batch());
