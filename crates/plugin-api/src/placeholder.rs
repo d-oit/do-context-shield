@@ -152,5 +152,17 @@ pub fn mint_compact_placeholder() -> Result<String, VaultError> {
         ))
     })?;
     let entropy = u64::from_be_bytes(suffix);
-    Ok(format!("__DO_PRIVATE_{entropy:016X}__"))
+    Ok(compact_placeholder_from_entropy(entropy))
+}
+
+/// Format a compact placeholder token from a known entropy value.
+///
+/// This is the deterministic counterpart to [`mint_compact_placeholder`]: it
+/// skips the system entropy source so tests can force specific token values
+/// (including deliberate collisions) and vault implementations can inject a
+/// seeded entropy source. Production minting must go through
+/// [`mint_compact_placeholder`] so tokens carry fresh OS entropy.
+#[must_use]
+pub fn compact_placeholder_from_entropy(entropy: u64) -> String {
+    format!("__DO_PRIVATE_{entropy:016X}__")
 }

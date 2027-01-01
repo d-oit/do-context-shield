@@ -4,6 +4,9 @@ use do_context_shield_plugin_api::{
     Mapping, ScopeId, Vault, VaultError, is_any_minted_placeholder_token, mint_compact_placeholder,
     mint_placeholder,
 };
+
+/// Maximum compact-token collision retries before failing the insert.
+const COMPACT_COLLISION_RETRY_LIMIT: usize = 8;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
@@ -82,6 +85,32 @@ impl MemoryVault {
     fn expired(&self, entry: &Entry) -> bool {
         !Self::live(self.ttl, entry.created_at.elapsed())
     }
+
+    /// Mint a compact token that does not collide with any live mapping.
+    ///
+    /// Compact tokens carry no counter, so uniqueness rests on the entropy
+    /// suffix alone. The `mint` closure supplies each candidate; the retry
+    /// loop is bounded so a broken entropy source fails the insert instead of
+    /// spinning forever. Tests inject a deterministic `mint` to force
+    /// collisions; production passes [`mint_compact_placeholder`].
+    fn mint_compact_unique(
+        &self,
+        mut mint: impl FnMut() -> Result<String, VaultError>,
+    ) -> Result<String, VaultError> {
+        for _ in 0..COMPACT_COLLISION_RETRY_LIMIT {
+            let candidate = mint()?;
+            let collision = self
+                .mappings
+                .values()
+                .any(|entry| entry.mapping.token == candidate && !self.expired(entry));
+            if !collision {
+                return Ok(candidate);
+            }
+        }
+        Err(VaultError::Message(
+            "compact token collision retry limit reached".to_owned(),
+        ))
+    }
 }
 
 impl Vault for MemoryVault {
@@ -101,27 +130,7 @@ impl Vault for MemoryVault {
         self.mappings.remove(&key);
 
         let token = if self.compact {
-            // Compact tokens rely on random entropy alone (no counter), so
-            // retry on the astronomically unlikely collision with an existing
-            // token in this scope. Bounded to prevent an infinite loop if the
-            // entropy source is broken.
-            let mut attempts = 0;
-            loop {
-                let candidate = mint_compact_placeholder()?;
-                let collision = self
-                    .mappings
-                    .values()
-                    .any(|entry| entry.mapping.token == candidate && !self.expired(entry));
-                if !collision {
-                    break candidate;
-                }
-                attempts += 1;
-                if attempts >= 8 {
-                    return Err(VaultError::Message(
-                        "compact token collision retry limit reached".to_owned(),
-                    ));
-                }
-            }
+            self.mint_compact_unique(mint_compact_placeholder)?
         } else {
             let counter_key = (scope.0.clone(), kind.to_owned());
             let next = *self

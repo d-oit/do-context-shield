@@ -95,8 +95,9 @@ pub use audit::{
 };
 pub use context::{DataCategory, ProcessingContext, RecipientClass, is_valid_jurisdiction};
 pub use placeholder::{
-    is_any_minted_placeholder_token, is_compact_placeholder_token, is_minted_placeholder_token,
-    is_placeholder_token, is_valid_placeholder_kind, mint_compact_placeholder, mint_placeholder,
+    compact_placeholder_from_entropy, is_any_minted_placeholder_token,
+    is_compact_placeholder_token, is_minted_placeholder_token, is_placeholder_token,
+    is_valid_placeholder_kind, mint_compact_placeholder, mint_placeholder,
 };
 pub use secret::is_secret_kind;
 pub use spans::resolve_overlaps;
